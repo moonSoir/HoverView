@@ -119,7 +119,7 @@ public class AppSettings
     /// <summary>Версия схемы настроек — используется для мягкой миграции новых форматов по умолчанию.</summary>
     public int SchemaVersion { get; set; } = 0;
     
-    private string _version = "2.0.0";
+    private string _version = "2.0.1";
     public string Version 
     { 
         get => _version;
@@ -128,7 +128,7 @@ public class AppSettings
             if (Regex.IsMatch(value, @"^\d+\.\d+\.\d+$"))
                 _version = value;
             else
-                _version = "2.0.0";
+                _version = "2.0.1";
         }
     }
 }

@@ -139,7 +139,7 @@ public partial class SettingsWindow : Window
             var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
             return v != null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "1.5.0";
         }
-        catch { return "2.0.0"; }
+        catch { return "2.0.1"; }
     }
 
     private void RefreshFileExtensionsStatus()
@@ -199,17 +199,33 @@ public partial class SettingsWindow : Window
         try
         {
             string current = GetAppVersion();
-            string url = SettingsManager.Current.GitHubUrl.TrimEnd('/') + "/releases/latest";
-            string apiUrl = url;
-            if (url.Contains("github.com/", StringComparison.OrdinalIgnoreCase))
+            string baseUrl = (SettingsManager.Current.GitHubUrl ?? "").Trim().TrimEnd('/');
+            if (!baseUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                !baseUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                baseUrl = "https://" + baseUrl;
+            string apiUrl = baseUrl + "/releases/latest";
+            if (Uri.TryCreate(baseUrl, UriKind.Absolute, out var repoUri) &&
+                repoUri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase))
             {
-                string repo = url.Substring(url.IndexOf("github.com/", StringComparison.OrdinalIgnoreCase) + "github.com/".Length).Trim('/');
-                apiUrl = "https://api.github.com/repos/" + repo + "/releases/latest";
+                string repo = repoUri.AbsolutePath.Trim('/');
+                if (repo.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) repo = repo[..^4];
+                var parts = repo.Split('/', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length >= 2)
+                    apiUrl = $"https://api.github.com/repos/{parts[0]}/{parts[1]}/releases/latest";
             }
             using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) };
             http.DefaultRequestHeaders.UserAgent.ParseAdd("PeekScope/" + current);
             http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
-            string json = await http.GetStringAsync(apiUrl);
+            string json;
+            try
+            {
+                json = await http.GetStringAsync(apiUrl);
+            }
+            catch (System.Net.Http.HttpRequestException httpEx) when (httpEx.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                TxtUpdateStatus.Text = string.Format(Localization.Get("UpdateError"), "404 — releases not found");
+                return;
+            }
             using var doc = System.Text.Json.JsonDocument.Parse(json);
             string tag = doc.RootElement.TryGetProperty("tag_name", out var tagEl) ? tagEl.GetString() ?? "" : "";
             string htmlUrl = doc.RootElement.TryGetProperty("html_url", out var urlEl) ? urlEl.GetString() ?? "" : "";
