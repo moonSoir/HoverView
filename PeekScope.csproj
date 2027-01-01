@@ -18,7 +18,7 @@
     <Product>PeekScope</Product>
     <Copyright>Copyright © 2026 zes / moonSoir.</Copyright>
     <Description>Утилита для предпросмотра файлов при наведении в Проводнике Windows.</Description>
-    <Version>1.3.0</Version>
+    <Version>1.4.0</Version>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Release-Extended' Or '$(Configuration)' == 'Debug-Extended'">

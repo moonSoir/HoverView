@@ -66,6 +66,8 @@ public static class Localization
     public static string Archives => Get("Archives");
     public static string Fonts => Get("Fonts");
     public static string MaxFileSize => Get("MaxFileSize");
+    public static string MaxArchivePreviewSize => Get("MaxArchivePreviewSize");
+    public static string ArchiveFolderPreview => Get("ArchiveFolderPreview");
     public static string MaxArchiveEntries => Get("MaxArchiveEntries");
     public static string MaxTextLines => Get("MaxTextLines");
     public static string CacheSizeCount => Get("CacheSizeCount");

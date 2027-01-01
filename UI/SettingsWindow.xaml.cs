@@ -72,6 +72,8 @@ public partial class SettingsWindow : Window
         TxtFontFormats.Text = string.Join(", ", s.FontFormats);
 
         TxtMaxSize.Text = s.MaxFileSizeMb.ToString();
+        TxtArchivePreviewMaxSize.Text = s.ArchivePreviewMaxSizeMb.ToString();
+        ChkArchiveFolderPreview.IsChecked = s.ArchiveFolderPreview;
         TxtMaxArchiveEntries.Text = s.MaxArchiveEntries.ToString();
         TxtMaxTextLines.Text = s.MaxTextLines.ToString();
         TxtMaxCacheSize.Text = s.MaxCacheSize.ToString();
@@ -186,6 +188,12 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        if (!int.TryParse(TxtArchivePreviewMaxSize.Text, out int archivePreviewMaxSize) || archivePreviewMaxSize < 0)
+        {
+            MessageBox.Show(Localization.Get("ErrorMaxSize"), Localization.Get("ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         if (!int.TryParse(TxtMaxArchiveEntries.Text, out int maxArchiveEntries) || maxArchiveEntries < 0)
         {
             MessageBox.Show(Localization.Get("ErrorMaxArchiveEntries"), Localization.Get("ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -228,6 +236,8 @@ public partial class SettingsWindow : Window
             : HotkeyGesture.DefaultString;
         s.PinAlwaysOnTop = ChkPinAlwaysOnTop.IsChecked ?? false;
         s.MaxFileSizeMb = maxSize;
+        s.ArchivePreviewMaxSizeMb = archivePreviewMaxSize;
+        s.ArchiveFolderPreview = ChkArchiveFolderPreview.IsChecked ?? true;
         s.MaxArchiveEntries = maxArchiveEntries;
         s.MaxTextLines = maxTextLines;
         s.MaxCacheSize = maxCache;

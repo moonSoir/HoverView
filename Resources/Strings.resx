@@ -82,6 +82,8 @@
   <data name="Archives" xml:space="preserve"><value>Архивы:</value></data>
   <data name="Fonts" xml:space="preserve"><value>Шрифты:</value></data>
   <data name="MaxFileSize" xml:space="preserve"><value>Максимальный размер файла (МБ, 0 = без ограничений)</value></data>
+  <data name="MaxArchivePreviewSize" xml:space="preserve"><value>Максимальный размер файла из архива (МБ, 0 = без ограничений)</value></data>
+  <data name="ArchiveFolderPreview" xml:space="preserve"><value>Показывать предпросмотр папок внутри архивов при наведении</value></data>
   <data name="MaxArchiveEntries" xml:space="preserve"><value>Максимум записей в архиве (0 = без ограничений)</value></data>
   <data name="MaxTextLines" xml:space="preserve"><value>Максимум строк текста (0 = без ограничений)</value></data>
   <data name="CacheSizeCount" xml:space="preserve"><value>Размер кэша изображений (шт.)</value></data>
@@ -126,6 +128,7 @@
     <data name="InfoTextTruncated" xml:space="preserve"><value>... (файл обрезан для предпросмотра)</value></data>
     <data name="InfoTextTooLarge" xml:space="preserve"><value>Файл слишком большой для предпросмотра ({0} КБ).\nМаксимум: {1} МБ.</value></data>
     <data name="InfoFileTooLarge" xml:space="preserve"><value>Файл слишком большой для предпросмотра ({0:0.#} МБ).\nМаксимум: {1} МБ (измените в настройках).</value></data>
+    <data name="InfoArchiveEntryTooLarge" xml:space="preserve"><value>Файл в архиве слишком большой для предпросмотра ({0:0.#} МБ).\nМаксимум: {1} МБ (измените в настройках).</value></data>
     <data name="InfoArchiveTruncated" xml:space="preserve"><value>... (показаны первые {0} записей)</value></data>
     <data name="SizeByte" xml:space="preserve"><value>Б</value></data>
     <data name="SizeKb" xml:space="preserve"><value>КБ</value></data>

@@ -19,7 +19,8 @@
 - **Text & Code**: TXT, LOG, JSON, XML, CSV, INI, CONFIG, and source code with syntax highlighting (Python, Ren'Py, HTML, CSS, JS, JSON, C#, C++, Java, PHP, PowerShell, XML, SQL, etc.).
 - **Markdown**: `.md`/`.markdown` files are rendered (headings, lists, tables, quotes, code blocks, links, local images).
 - **Fonts**: preview for TTF, OTF, TTC, OTC — family name, style, sample text at multiple sizes.
-- **Archives**: ZIP, 7Z, RAR, TAR, GZ, BZ2, XZ — displayed as a tree of folders and files.
+- **Archives**: ZIP, 7Z, RAR, TAR, GZ, BZ2, XZ — displayed as a tree of folders and files. Hovering a file or folder inside the archive window (pinned or hovered) opens a separate preview: files are extracted to a temporary file with a size limit (configurable, 100 MB by default), folders are shown as a virtual list of their contents (can be disabled in settings).
+- **Recycle Bin**: preview deleted files and folders directly in Explorer's Recycle Bin (including nested preview of contents of deleted folders).
 - **File Info**: the bottom panel shows resolution, size, duration, and bitrate (for audio), and the number of files in an archive.
 - **Smart Positioning**: the window automatically fits within the monitor boundaries (multi-monitor and DPI aware).
 - **Flexible Settings**:

@@ -58,7 +58,21 @@ public partial class PreviewWindow : Window
     // Предпросмотр папки
     private const int MaxFolderEntries = 2000;
     private bool _isFolderContent;
+    private bool _isArchiveContent;
+    private TreeViewItem? _hoveredArchiveItem;
+    private static readonly SolidColorBrush ArchiveHoverBrush =
+        CreateFrozenBrush(0x55, 0x3B, 0x82, 0xF6);
+
+    private static SolidColorBrush CreateFrozenBrush(byte a, byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(a, r, g, b));
+        brush.Freeze();
+        return brush;
+    }
     public bool IsFolderContent => _isFolderContent;
+    public bool IsArchiveContent => _isArchiveContent;
+    public string? DisplayFileName { get; set; }
+    public string? OwnedTempDirectory { get; set; }
 
     // Управление видео
     private bool _isVideoContent;
@@ -122,6 +136,7 @@ public partial class PreviewWindow : Window
 #if !EXTENDED
     protected override void OnClosed(EventArgs e)
     {
+        CleanupOwnedTempDirectory();
         StopVideoPositionTimer();
         _videoPositionTimer = null;
         try
@@ -166,7 +181,9 @@ public partial class PreviewWindow : Window
 
         if (pinned)
         {
-            TitleText.Text = Path.GetFileName(CurrentFilePath ?? string.Empty);
+            TitleText.Text = !string.IsNullOrEmpty(DisplayFileName)
+                ? DisplayFileName
+                : Path.GetFileName(CurrentFilePath ?? string.Empty);
             TitleBar.Visibility = Visibility.Visible;
             Height += PinnedTitleBarHeight;
             if (_isVideoContent)
@@ -406,6 +423,7 @@ public partial class PreviewWindow : Window
     public bool ShowPreviewAtCursor(string filePath, int cursorX, int cursorY)
     {
         CurrentFilePath = filePath;
+        DisplayFileName = null;
 
         _loadCts?.Cancel();
         _loadCts?.Dispose();
@@ -499,6 +517,7 @@ public partial class PreviewWindow : Window
         Width = _baseWindowWidth;
         Height = _baseWindowHeight;
 
+        DisplayFileName = category;
         ShowError(category, details);
 
         CalculatePosition(cursorX, cursorY);
@@ -515,6 +534,7 @@ public partial class PreviewWindow : Window
         _playWhenOpened = false;
         _isVideoContent = false;
         _isFolderContent = false;
+        _isArchiveContent = false;
         _videoIsPlaying = false;
         _isSeeking = false;
         StopVideoPositionTimer();
@@ -542,6 +562,7 @@ public partial class PreviewWindow : Window
 
         PreviewImage.Source = null;
         PreviewImage.Tag = null;
+        AnimatedImage.Wpf.ImageBehavior.SetAnimatedSource(PreviewImage, null!);
         PreviewImage.Visibility = Visibility.Collapsed;
 
         AudioPanel.Visibility = Visibility.Collapsed;
@@ -566,6 +587,7 @@ public partial class PreviewWindow : Window
 
         ArchiveTree.Items.Clear();
         ArchiveTree.Visibility = Visibility.Collapsed;
+        _hoveredArchiveItem = null;
 
         FileInfoText.Text = string.Empty;
     }
@@ -578,6 +600,7 @@ public partial class PreviewWindow : Window
     {
         PreviewImage.Source = null;
         PreviewImage.Tag = null;
+        AnimatedImage.Wpf.ImageBehavior.SetAnimatedSource(PreviewImage, null!);
         PreviewImage.Visibility = Visibility.Collapsed;
 
 #if EXTENDED
@@ -612,6 +635,7 @@ public partial class PreviewWindow : Window
         _playWhenOpened = false;
         _isVideoContent = false;
         _isFolderContent = false;
+        _isArchiveContent = false;
         _videoIsPlaying = false;
         StopVideoPositionTimer();
         VideoControls.Visibility = Visibility.Collapsed;
@@ -719,7 +743,18 @@ public partial class PreviewWindow : Window
                 MarkdownViewer.Visibility = Visibility.Collapsed;
                 ArchiveTree.Visibility = Visibility.Collapsed;
 
-                PreviewImage.Tag = bmp;
+                if (Path.GetExtension(path).Equals(".gif", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Анимированные GIF через AnimatedImage.Wpf; для статичных форматов
+                    // используем обычный Source (парсер AnimatedImage падает на некоторых indexed PNG).
+                    PreviewImage.Source = null;
+                    AnimatedImage.Wpf.ImageBehavior.SetAnimatedSource(PreviewImage, bmp);
+                }
+                else
+                {
+                    AnimatedImage.Wpf.ImageBehavior.SetAnimatedSource(PreviewImage, null!);
+                    PreviewImage.Source = bmp;
+                }
                 PreviewImage.Visibility = Visibility.Visible;
 
                 if (SettingsManager.Current.AutoSizeToContent)
@@ -933,6 +968,7 @@ public partial class PreviewWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        CleanupOwnedTempDirectory();
         StopVideoPositionTimer();
         _videoPositionTimer = null;
         _vlcVolumeTimer?.Stop();
@@ -1790,6 +1826,7 @@ public partial class PreviewWindow : Window
     private sealed class ArchiveNode
     {
         public string Name = "";
+        public string FullKey = "";
         public long Size;
         public bool IsDirectory;
         public bool IsRoot;
@@ -1808,6 +1845,7 @@ public partial class PreviewWindow : Window
     {
         try
         {
+            _isArchiveContent = true;
             var fi = new FileInfo(path);
 
             ArchiveTree.Items.Clear();
@@ -1843,7 +1881,7 @@ public partial class PreviewWindow : Window
                 bool expand = SettingsManager.Current.ExpandArchiveTree;
                 var rootItem = new TreeViewItem
                 {
-                    Header = $"{result.Root.Name} ({FormatFileSize(result.Root.Size)})",
+                    Header = CreateArchiveHeader(path, result.Root.Name, result.Root.Size, false, true),
                     IsExpanded = expand
                 };
                 BuildArchiveItems(result.Root.Children, rootItem, expand);
@@ -1860,6 +1898,45 @@ public partial class PreviewWindow : Window
         }
     }
 
+    private static UIElement CreateArchiveHeader(string iconSource, string name, long size, bool isDirectory, bool isRoot)
+    {
+        var panel = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+        var icon = ShellIcons.GetIcon(iconSource, isDirectory);
+        if (icon != null)
+        {
+            panel.Children.Add(new System.Windows.Controls.Image
+            {
+                Source = icon,
+                Width = 16,
+                Height = 16,
+                Margin = new Thickness(0, 0, 6, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+        }
+
+        panel.Children.Add(new TextBlock
+        {
+            Text = name,
+            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD4, 0xD4, 0xD4)),
+            VerticalAlignment = VerticalAlignment.Center,
+            FontWeight = isDirectory ? FontWeights.SemiBold : FontWeights.Normal
+        });
+
+        if (!isDirectory)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = $"({FormatFileSize(size)})",
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x90, 0x90, 0x90)),
+                FontSize = 11,
+                Margin = new Thickness(8, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+        }
+
+        return panel;
+    }
+
     private static void BuildArchiveItems(List<ArchiveNode> nodes, TreeViewItem parent, bool expand)
     {
         foreach (var node in nodes)
@@ -1867,16 +1944,34 @@ public partial class PreviewWindow : Window
             TreeViewItem item;
             if (node.TruncatedAfter > 0)
             {
-                item = new TreeViewItem { Header = string.Format(Localization.Get("InfoArchiveTruncated"), node.TruncatedAfter) };
+                item = new TreeViewItem
+                {
+                    Header = new TextBlock
+                    {
+                        Text = string.Format(Localization.Get("InfoArchiveTruncated"), node.TruncatedAfter),
+                        Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x90, 0x90, 0x90)),
+                        FontSize = 11,
+                        FontStyle = FontStyles.Italic
+                    }
+                };
             }
             else if (node.IsDirectory)
             {
-                item = new TreeViewItem { Header = $"[{node.Name}]", IsExpanded = expand };
+                item = new TreeViewItem
+                {
+                    Header = CreateArchiveHeader(node.Name, node.Name, node.Size, true, false),
+                    IsExpanded = expand,
+                    Tag = node
+                };
                 BuildArchiveItems(node.Children, item, expand);
             }
             else
             {
-                item = new TreeViewItem { Header = $"{node.Name} ({FormatFileSize(node.Size)})" };
+                item = new TreeViewItem
+                {
+                    Header = CreateArchiveHeader(node.Name, node.Name, node.Size, false, false),
+                    Tag = node
+                };
             }
             parent.Items.Add(item);
         }
@@ -1932,7 +2027,7 @@ public partial class PreviewWindow : Window
 
                     if (!nodeMap.TryGetValue(nodeKey, out var node))
                     {
-                        node = new ArchiveNode { Name = part };
+                        node = new ArchiveNode { Name = part, FullKey = nodeKey };
                         if (isLast && !entry.IsDirectory)
                         {
                             node.IsDirectory = false;
@@ -1961,6 +2056,244 @@ public partial class PreviewWindow : Window
             FileCount = fileCount,
             ArchiveSize = archiveLength
         };
+    }
+
+    // --- Предпросмотр файлов внутри архива ---
+    private static TreeViewItem? FindTreeViewItem(DependencyObject? source)
+    {
+        var element = source;
+        while (element != null && element is not TreeViewItem)
+            element = VisualTreeHelper.GetParent(element);
+        return element as TreeViewItem;
+    }
+
+    private void ArchiveTree_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        var item = FindTreeViewItem(e.OriginalSource as DependencyObject);
+        if (ReferenceEquals(item, _hoveredArchiveItem)) return;
+
+        if (_hoveredArchiveItem != null)
+            _hoveredArchiveItem.ClearValue(BackgroundProperty);
+        _hoveredArchiveItem = item;
+        if (_hoveredArchiveItem != null)
+            _hoveredArchiveItem.Background = ArchiveHoverBrush;
+    }
+
+    private void ArchiveTree_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (_hoveredArchiveItem != null)
+        {
+            _hoveredArchiveItem.ClearValue(BackgroundProperty);
+            _hoveredArchiveItem = null;
+        }
+    }
+
+    public ArchiveItemRef? GetArchiveItemUnderCursor()
+    {
+        if (!_isArchiveContent) return null;
+        try
+        {
+            var pos = Mouse.GetPosition(ArchiveTree);
+            var element = ArchiveTree.InputHitTest(pos) as DependencyObject;
+            while (element != null && element is not TreeViewItem)
+                element = VisualTreeHelper.GetParent(element);
+
+            if (element is TreeViewItem item && item.Tag is ArchiveNode node && !string.IsNullOrEmpty(node.FullKey))
+            {
+                return new ArchiveItemRef
+                {
+                    FullKey = node.FullKey,
+                    Name = node.Name,
+                    IsDirectory = node.IsDirectory,
+                    Size = node.Size
+                };
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    private sealed class ArchiveFolderBuildResult
+    {
+        public List<FolderEntry> Entries = new();
+        public bool Truncated;
+    }
+
+    private static ArchiveFolderBuildResult BuildArchiveFolderEntries(string archivePath, string prefix, CancellationToken token)
+    {
+        var result = new ArchiveFolderBuildResult();
+        try
+        {
+            var culture = System.Globalization.CultureInfo.GetCultureInfo(SettingsManager.Current.Language);
+            System.Threading.Thread.CurrentThread.CurrentUICulture = culture;
+            System.Threading.Thread.CurrentThread.CurrentCulture = culture;
+        }
+        catch { }
+
+        prefix = ArchiveEntryExtractor.NormalizeKey(prefix);
+        var dirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var files = new List<(string Name, long Size)>();
+
+        try
+        {
+            using var stream = File.OpenRead(archivePath);
+            using var reader = ReaderFactory.OpenReader(stream);
+            while (reader.MoveToNextEntry())
+            {
+                token.ThrowIfCancellationRequested();
+                var entry = reader.Entry;
+                string full = ArchiveEntryExtractor.NormalizeKey(entry.Key);
+                if (full.Length == 0) continue;
+
+                if (prefix.Length > 0)
+                {
+                    if (!full.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase)) continue;
+                    full = full.Substring(prefix.Length + 1);
+                }
+                if (full.Length == 0) continue;
+
+                int slash = full.IndexOf('/');
+                if (slash >= 0)
+                {
+                    if (dirs.Count + files.Count < MaxFolderEntries)
+                        dirs.Add(full.Substring(0, slash));
+                }
+                else if (!entry.IsDirectory)
+                {
+                    if (dirs.Count + files.Count < MaxFolderEntries)
+                        files.Add((full, entry.Size));
+                }
+
+                if (dirs.Count + files.Count > MaxFolderEntries)
+                {
+                    result.Truncated = true;
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { }
+
+        var comparer = StringComparer.CurrentCultureIgnoreCase;
+        var sortedDirs = dirs.OrderBy(x => x, comparer).Take(MaxFolderEntries).ToList();
+        files.Sort((a, b) => comparer.Compare(a.Name, b.Name));
+
+        foreach (var d in sortedDirs)
+        {
+            token.ThrowIfCancellationRequested();
+            result.Entries.Add(new FolderEntry
+            {
+                Name = d,
+                DisplayName = d + "/",
+                FullPath = "",
+                IsDirectory = true,
+                Icon = ShellIcons.GetIcon(d, true)
+            });
+        }
+
+        foreach (var f in files)
+        {
+            if (result.Entries.Count >= MaxFolderEntries)
+            {
+                result.Truncated = true;
+                break;
+            }
+            token.ThrowIfCancellationRequested();
+            result.Entries.Add(new FolderEntry
+            {
+                Name = f.Name,
+                DisplayName = f.Name,
+                FullPath = "",
+                IsDirectory = false,
+                Size = f.Size,
+                SizeText = FormatFileSize(f.Size),
+                Icon = ShellIcons.GetIcon(f.Name, false)
+            });
+        }
+
+        return result;
+    }
+
+    public bool ShowArchiveFolderAtCursor(string archivePath, string folderPrefix, string displayName, int cursorX, int cursorY)
+    {
+        CurrentFilePath = archivePath;
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
+        _loadCts = new CancellationTokenSource();
+        var token = _loadCts.Token;
+
+        ClearPreviewContent();
+        DisplayFileName = displayName;
+        Width = _baseWindowWidth;
+        Height = _baseWindowHeight;
+
+        _ = ShowArchiveFolderContentAsync(archivePath, folderPrefix, token);
+
+        CalculatePosition(cursorX, cursorY);
+        if (Visibility != Visibility.Visible)
+            Visibility = Visibility.Visible;
+        Topmost = true;
+        ForceTopmost();
+        return true;
+    }
+
+    private async Task ShowArchiveFolderContentAsync(string archivePath, string prefix, CancellationToken token)
+    {
+        try
+        {
+            _isArchiveContent = false;
+            _isFolderContent = false;
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (token.IsCancellationRequested) return;
+                PreviewImage.Visibility = Visibility.Collapsed;
+                PreviewVideo.Visibility = Visibility.Collapsed;
+#if EXTENDED
+                if (_vlcVideoView != null) _vlcVideoView.Visibility = Visibility.Collapsed;
+#endif
+                AudioPanel.Visibility = Visibility.Collapsed;
+                TextScroll.Visibility = Visibility.Collapsed;
+                CodeEditor.Visibility = Visibility.Collapsed;
+                MarkdownViewer.Visibility = Visibility.Collapsed;
+                FontScroll.Visibility = Visibility.Collapsed;
+                ArchiveTree.Visibility = Visibility.Collapsed;
+                FolderList.ItemsSource = null;
+                FolderList.Visibility = Visibility.Collapsed;
+                FolderEmptyText.Visibility = Visibility.Collapsed;
+                FileInfoText.Text = $"{Localization.Get("InfoArchive")} {Localization.Get("InfoLoading")}";
+            });
+
+            var result = await Task.Run(() => BuildArchiveFolderEntries(archivePath, prefix, token), token);
+            if (token.IsCancellationRequested) return;
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (token.IsCancellationRequested) return;
+                FolderList.ItemsSource = result.Entries;
+                bool empty = result.Entries.Count == 0;
+                FolderList.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+                FolderEmptyText.Text = Localization.Get("InfoFolderEmpty");
+                FolderEmptyText.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+                FileInfoText.Text = result.Truncated
+                    ? string.Format(Localization.Get("InfoFolderTruncated"), result.Entries.Count, result.Entries.Count)
+                    : $"{Localization.Get("InfoArchive")} {result.Entries.Count}";
+            });
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            ShowErrorDeferred(Localization.Get("InfoArchive"), ex.Message, token);
+        }
+    }
+
+    private void CleanupOwnedTempDirectory()
+    {
+        var dir = OwnedTempDirectory;
+        OwnedTempDirectory = null;
+        if (!string.IsNullOrEmpty(dir))
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
     }
 
     // --- Обработка открытия медиа: размер окна/информация/запуск воспроизведения ---

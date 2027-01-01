@@ -78,6 +78,8 @@ public class AppSettings
     };
 
     public int MaxFileSizeMb { get; set; } = 1000;
+    public int ArchivePreviewMaxSizeMb { get; set; } = 100;
+    public bool ArchiveFolderPreview { get; set; } = true;
     public int AudioVolume { get; set; } = 50;
     public int VideoVolume { get; set; } = 50;
 
@@ -92,7 +94,7 @@ public class AppSettings
     /// <summary>Версия схемы настроек — используется для мягкой миграции новых форматов по умолчанию.</summary>
     public int SchemaVersion { get; set; } = 0;
     
-    private string _version = "1.3.0";
+    private string _version = "1.4.0";
     public string Version 
     { 
         get => _version;
@@ -101,7 +103,7 @@ public class AppSettings
             if (Regex.IsMatch(value, @"^\d+\.\d+\.\d+$"))
                 _version = value;
             else
-                _version = "1.3.0";
+                _version = "1.4.0";
         }
     }
 }
@@ -157,6 +159,7 @@ public static class SettingsManager
         if (s.HoverDelayMs < 0 || s.HoverDelayMs > 5000) s.HoverDelayMs = defaults.HoverDelayMs;
         if (s.HideDelayMs < 0 || s.HideDelayMs > 5000) s.HideDelayMs = defaults.HideDelayMs;
         if (s.MaxFileSizeMb < 0) s.MaxFileSizeMb = defaults.MaxFileSizeMb;
+        if (s.ArchivePreviewMaxSizeMb < 0) s.ArchivePreviewMaxSizeMb = defaults.ArchivePreviewMaxSizeMb;
         if (s.MaxArchiveEntries < 0) s.MaxArchiveEntries = defaults.MaxArchiveEntries;
         if (s.MaxTextLines < 0) s.MaxTextLines = defaults.MaxTextLines;
         if (s.MaxCacheSize < 1) s.MaxCacheSize = defaults.MaxCacheSize;

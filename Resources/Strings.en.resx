@@ -82,6 +82,8 @@
   <data name="Archives" xml:space="preserve"><value>Archives:</value></data>
   <data name="Fonts" xml:space="preserve"><value>Fonts:</value></data>
   <data name="MaxFileSize" xml:space="preserve"><value>Max file size (MB, 0 = unlimited)</value></data>
+  <data name="MaxArchivePreviewSize" xml:space="preserve"><value>Max file size from archive (MB, 0 = unlimited)</value></data>
+  <data name="ArchiveFolderPreview" xml:space="preserve"><value>Preview folders inside archives on hover</value></data>
   <data name="MaxArchiveEntries" xml:space="preserve"><value>Max archive entries (0 = unlimited)</value></data>
   <data name="MaxTextLines" xml:space="preserve"><value>Max text lines (0 = unlimited)</value></data>
   <data name="CacheSizeCount" xml:space="preserve"><value>Image cache size (count)</value></data>
@@ -126,6 +128,7 @@
     <data name="InfoTextTruncated" xml:space="preserve"><value>... (file truncated for preview)</value></data>
     <data name="InfoTextTooLarge" xml:space="preserve"><value>File too large for preview ({0} KB).\nMaximum: {1} MB.</value></data>
     <data name="InfoFileTooLarge" xml:space="preserve"><value>File too large for preview ({0:0.#} MB).\nMaximum: {1} MB (change in settings).</value></data>
+    <data name="InfoArchiveEntryTooLarge" xml:space="preserve"><value>Archive entry too large for preview ({0:0.#} MB).\nMaximum: {1} MB (change in settings).</value></data>
     <data name="InfoArchiveTruncated" xml:space="preserve"><value>... (showing first {0} entries)</value></data>
     <data name="SizeByte" xml:space="preserve"><value>B</value></data>
     <data name="SizeKb" xml:space="preserve"><value>KB</value></data>

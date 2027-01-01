@@ -24,10 +24,26 @@ public partial class App : System.Windows.Application
     private readonly ExplorerFileResolver _resolver = new();
     private PreviewWindow? _previewWindow;
     private PreviewWindow? _childPreviewWindow;
-    private string? _childShownPath;
-    private string? _childPendingPath;
+    private string? _childShownKey;
+    private string? _childPendingKey;
+    private string? _childCurrentHoverKey;
+    private ChildHoverTarget? _childPendingTarget;
+    private ChildHoverTarget? _childShownTarget;
     private DateTime _childHoverStart = DateTime.MinValue;
     private DateTime _childLeaveStart = DateTime.MinValue;
+    private string? _childTempDir;
+    private CancellationTokenSource? _childLoadCts;
+    private string? _childLoadingKey;
+
+    private sealed class ChildHoverTarget
+    {
+        public string Key = "";
+        public string? FilePath;
+        public string? ArchivePath;
+        public string? EntryKey;
+        public bool IsDirectory;
+        public string? DisplayName;
+    }
     private readonly List<PreviewWindow> _pinnedWindows = new();
     private HwndSource? _hotkeySource;
     private bool _hotkeyRegistered;
@@ -284,17 +300,36 @@ public partial class App : System.Windows.Application
 
     private void PinCurrentPreview()
     {
+        // Если показано дочернее окно (из папки/архива) — закрепляем его.
+        if (_childPreviewWindow != null && _childPreviewWindow.Visibility == Visibility.Visible && _childShownKey != null)
+        {
+            var childWin = _childPreviewWindow;
+            CancelChildLoad();
+            _childLoadingKey = null;
+            _childPendingKey = null;
+            _childPendingTarget = null;
+            _childCurrentHoverKey = null;
+            _childHoverStart = DateTime.MinValue;
+            _childLeaveStart = DateTime.MinValue;
+            _childPreviewWindow = null;
+            _childShownKey = null;
+            _childShownTarget = null;
+            if (_childTempDir != null)
+            {
+                childWin.OwnedTempDirectory = _childTempDir;
+                _childTempDir = null;
+            }
+            AttachPinnedWindow(childWin);
+            return;
+        }
+
         var win = _previewWindow;
         var path = _currentShownFilePath;
         if (win == null || string.IsNullOrEmpty(path) || !win.IsVisible) return;
 
         UnregisterHotkey();
         HideChildPreview();
-
-        win.UnpinRequested += OnPinnedUnpinRequested;
-        win.Closed += OnPinnedWindowClosed;
-        win.SetPinned(true);
-        _pinnedWindows.Add(win);
+        AttachPinnedWindow(win);
 
         // Отвязываем окно от transient-состояния наведения
         _previewWindow = null;
@@ -303,6 +338,14 @@ public partial class App : System.Windows.Application
         _pendingFilePath = null;
         _wasCursorInsidePreview = false;
         _lastFilePath = path;
+    }
+
+    private void AttachPinnedWindow(PreviewWindow win)
+    {
+        win.UnpinRequested += OnPinnedUnpinRequested;
+        win.Closed += OnPinnedWindowClosed;
+        win.SetPinned(true);
+        _pinnedWindows.Add(win);
     }
 
     private void OnPinnedUnpinRequested(object? sender, EventArgs e)
@@ -327,13 +370,23 @@ public partial class App : System.Windows.Application
     {
         var win = _previewWindow;
         if (win == null || !win.IsFolderContent || win.Visibility != Visibility.Visible) return null;
+        return IsWindowAtPoint(win, pos) ? win : null;
+    }
 
+    private PreviewWindow? GetTransientArchiveWindowAtPoint(System.Drawing.Point pos)
+    {
+        var win = _previewWindow;
+        if (win == null || !win.IsArchiveContent || win.Visibility != Visibility.Visible) return null;
+        return IsWindowAtPoint(win, pos) ? win : null;
+    }
+
+    private static bool IsWindowAtPoint(PreviewWindow win, System.Drawing.Point pos)
+    {
         var hwnd = WindowFromPoint(new POINT { X = pos.X, Y = pos.Y });
-        if (hwnd == IntPtr.Zero) return null;
+        if (hwnd == IntPtr.Zero) return false;
         var root = GetAncestor(hwnd, GA_ROOT);
-        if (root == IntPtr.Zero) return null;
-
-        return new WindowInteropHelper(win).Handle == root ? win : null;
+        if (root == IntPtr.Zero) return false;
+        return new WindowInteropHelper(win).Handle == root;
     }
 
     private PreviewWindow GetOrCreateChildPreviewWindow()
@@ -346,13 +399,43 @@ public partial class App : System.Windows.Application
         return _childPreviewWindow;
     }
 
+    private void CancelChildLoad()
+    {
+        try { _childLoadCts?.Cancel(); } catch { }
+        _childLoadCts?.Dispose();
+        _childLoadCts = null;
+    }
+
+    private void CleanupChildTemp()
+    {
+        var dir = _childTempDir;
+        _childTempDir = null;
+        if (!string.IsNullOrEmpty(dir))
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
+    private void HideChildShown()
+    {
+        CancelChildLoad();
+        _childLoadingKey = null;
+        try { _childPreviewWindow?.HidePreview(); } catch { }
+        CleanupChildTemp();
+        _childShownKey = null;
+        _childShownTarget = null;
+        _childLeaveStart = DateTime.MinValue;
+    }
+
     private void HideChildPreview()
     {
-        _childPendingPath = null;
-        _childShownPath = null;
+        CancelChildLoad();
+        _childLoadingKey = null;
+        _childPendingKey = null;
+        _childPendingTarget = null;
+        _childCurrentHoverKey = null;
         _childHoverStart = DateTime.MinValue;
-        _childLeaveStart = DateTime.MinValue;
-        try { _childPreviewWindow?.HidePreview(); } catch { }
+        HideChildShown();
     }
 
     private bool ShowPathInWindow(PreviewWindow window, string path, int x, int y)
@@ -379,62 +462,240 @@ public partial class App : System.Windows.Application
                 return window.ShowErrorAtCursor(path, Path.GetFileName(path), sizeError, x, y);
         }
 
-        return window.ShowPreviewAtCursor(path, x, y);
+        bool shown = window.ShowPreviewAtCursor(path, x, y);
+        if (shown)
+        {
+            var originalName = RecycleBinHelper.GetDisplayName(path);
+            if (!string.IsNullOrEmpty(originalName))
+                window.DisplayFileName = originalName;
+        }
+        return shown;
     }
 
-    private void UpdateChildPreview(PreviewWindow? transientFolderWindow, System.Drawing.Point pos, DateTime now)
+    private static ChildHoverTarget CreatePhysicalTarget(string path) => new()
     {
-        string? itemPath = transientFolderWindow?.GetFolderItemPathUnderCursor();
+        Key = "f:" + path,
+        FilePath = path,
+        DisplayName = Path.GetFileName(path)
+    };
 
-        if (itemPath != null)
+    private static ChildHoverTarget CreateArchiveTarget(string archivePath, ArchiveItemRef item) => new()
+    {
+        Key = "a:" + archivePath + "|" + item.FullKey + "|" + (item.IsDirectory ? "d" : "f"),
+        ArchivePath = archivePath,
+        EntryKey = item.FullKey,
+        IsDirectory = item.IsDirectory,
+        DisplayName = item.Name
+    };
+
+    private static string SanitizeEntryFileName(string? name)
+    {
+        string fileName = Path.GetFileName((name ?? "").Replace('\\', '/'));
+        if (string.IsNullOrWhiteSpace(fileName)) fileName = "file";
+        foreach (char c in Path.GetInvalidFileNameChars())
+            fileName = fileName.Replace(c, '_');
+        if (fileName.Length > 120)
         {
-            if (_childShownPath == itemPath)
+            string ext = Path.GetExtension(fileName);
+            fileName = fileName.Substring(0, Math.Max(1, 120 - ext.Length)) + ext;
+        }
+        return fileName;
+    }
+
+    private void UpdateChildPreview(ChildHoverTarget? target, System.Drawing.Point pos, DateTime now)
+    {
+        _childCurrentHoverKey = target?.Key;
+
+        if (target != null)
+        {
+            if (_childShownKey == target.Key)
             {
                 _childLeaveStart = DateTime.MinValue;
-                _childPendingPath = null;
+                _childPendingKey = null;
+                _childPendingTarget = null;
             }
             else
             {
-                if (_childShownPath != null && _childLeaveStart == DateTime.MinValue)
+                if (_childShownKey != null && _childLeaveStart == DateTime.MinValue)
                     _childLeaveStart = now;
-                if (_childPendingPath != itemPath)
+                if (_childPendingKey != target.Key)
                 {
-                    _childPendingPath = itemPath;
+                    CancelChildLoad();
+                    _childLoadingKey = null;
+                    _childPendingKey = target.Key;
+                    _childPendingTarget = target;
                     _childHoverStart = now;
                 }
             }
         }
         else
         {
-            _childPendingPath = null;
-            if (_childShownPath != null && _childLeaveStart == DateTime.MinValue)
+            _childPendingKey = null;
+            _childPendingTarget = null;
+            if (_childLoadingKey != null)
+            {
+                CancelChildLoad();
+                _childLoadingKey = null;
+            }
+            if (_childShownKey != null && _childLeaveStart == DateTime.MinValue)
                 _childLeaveStart = now;
         }
 
-        if (_childShownPath != null && _childLeaveStart != DateTime.MinValue &&
+        if (_childShownKey != null && _childLeaveStart != DateTime.MinValue &&
             (now - _childLeaveStart).TotalMilliseconds >= SettingsManager.Current.HideDelayMs)
         {
-            _childPreviewWindow?.HidePreview();
-            _childShownPath = null;
-            _childLeaveStart = DateTime.MinValue;
+            HideChildShown();
         }
 
-        if (_childShownPath == null && _childPendingPath != null && itemPath == _childPendingPath &&
+        if (_childShownKey == null && _childLoadingKey == null && _childPendingTarget != null &&
+            target != null && _childPendingTarget.Key == target.Key &&
             (now - _childHoverStart).TotalMilliseconds >= SettingsManager.Current.HoverDelayMs)
         {
-            string path = _childPendingPath;
-            var child = GetOrCreateChildPreviewWindow();
-            bool shown = ShowPathInWindow(child, path, pos.X, pos.Y);
-            if (shown)
-            {
-                _childShownPath = path;
-                _childLeaveStart = DateTime.MinValue;
-            }
-            _childPendingPath = null;
+            var pending = _childPendingTarget;
+            _childPendingKey = null;
+            _childPendingTarget = null;
+            _childLoadingKey = pending.Key;
+            _ = ShowChildTargetAsync(pending, pos);
         }
     }
 
-    private PreviewWindow? GetPinnedFolderWindowAtPoint(System.Drawing.Point pos)
+    private async Task ShowChildTargetAsync(ChildHoverTarget target, System.Drawing.Point pos)
+    {
+        var cts = new CancellationTokenSource();
+        _childLoadCts?.Dispose();
+        _childLoadCts = cts;
+        var token = cts.Token;
+        string? tempDir = null;
+
+        try
+        {
+            if (target.ArchivePath != null && target.EntryKey != null)
+            {
+                if (token.IsCancellationRequested || _childCurrentHoverKey != target.Key) return;
+
+                if (target.IsDirectory)
+                {
+                    var child = GetOrCreateChildPreviewWindow();
+                    bool shown = child.ShowArchiveFolderAtCursor(target.ArchivePath, target.EntryKey,
+                        target.DisplayName ?? target.EntryKey, pos.X, pos.Y);
+                    if (shown && !token.IsCancellationRequested && _childCurrentHoverKey == target.Key)
+                    {
+                        CleanupChildTemp();
+                        _childShownKey = target.Key;
+                        _childShownTarget = target;
+                        _childLeaveStart = DateTime.MinValue;
+                    }
+                    return;
+                }
+
+                tempDir = Path.Combine(Path.GetTempPath(), "PeekScope", Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(tempDir);
+                string fileName = SanitizeEntryFileName(target.DisplayName ?? Path.GetFileName(target.EntryKey));
+                string destPath = Path.Combine(tempDir, fileName);
+                long maxBytes = SettingsManager.Current.ArchivePreviewMaxSizeMb * 1024L * 1024L;
+
+                try
+                {
+                    await ArchiveEntryExtractor.ExtractEntryAsync(target.ArchivePath, target.EntryKey, destPath, maxBytes, token);
+                }
+                catch (ArchiveEntryTooLargeException ex)
+                {
+                    try { Directory.Delete(tempDir, true); } catch { }
+                    tempDir = null;
+                    if (token.IsCancellationRequested || _childCurrentHoverKey != target.Key) return;
+
+                    var errWindow = GetOrCreateChildPreviewWindow();
+                    string msg = string.Format(Localization.Get("InfoArchiveEntryTooLarge"),
+                        ex.SizeBytes / (1024.0 * 1024.0), SettingsManager.Current.ArchivePreviewMaxSizeMb);
+                    bool errShown = errWindow.ShowErrorAtCursor(target.ArchivePath,
+                        target.DisplayName ?? fileName, msg, pos.X, pos.Y);
+                    if (errShown && !token.IsCancellationRequested && _childCurrentHoverKey == target.Key)
+                    {
+                        _childShownKey = target.Key;
+                        _childShownTarget = target;
+                        _childLeaveStart = DateTime.MinValue;
+                    }
+                    return;
+                }
+                catch (OperationCanceledException)
+                {
+                    try { Directory.Delete(tempDir, true); } catch { }
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    try { Directory.Delete(tempDir, true); } catch { }
+                    tempDir = null;
+                    if (token.IsCancellationRequested || _childCurrentHoverKey != target.Key) return;
+
+                    var errWindow = GetOrCreateChildPreviewWindow();
+                    bool errShown = errWindow.ShowErrorAtCursor(target.ArchivePath,
+                        target.DisplayName ?? fileName, ex.Message, pos.X, pos.Y);
+                    if (errShown && !token.IsCancellationRequested && _childCurrentHoverKey == target.Key)
+                    {
+                        _childShownKey = target.Key;
+                        _childShownTarget = target;
+                        _childLeaveStart = DateTime.MinValue;
+                    }
+                    return;
+                }
+
+                if (token.IsCancellationRequested || _childCurrentHoverKey != target.Key)
+                {
+                    try { Directory.Delete(tempDir, true); } catch { }
+                    return;
+                }
+
+                var previewChild = GetOrCreateChildPreviewWindow();
+                bool fileShown = ShowPathInWindow(previewChild, destPath, pos.X, pos.Y);
+                if (fileShown && !token.IsCancellationRequested && _childCurrentHoverKey == target.Key)
+                {
+                    CleanupChildTemp();
+                    _childTempDir = tempDir;
+                    tempDir = null;
+                    _childShownKey = target.Key;
+                    _childShownTarget = target;
+                    _childLeaveStart = DateTime.MinValue;
+                }
+                else
+                {
+                    try { Directory.Delete(tempDir, true); } catch { }
+                }
+            }
+            else if (target.FilePath != null)
+            {
+                if (token.IsCancellationRequested || _childCurrentHoverKey != target.Key) return;
+                var child = GetOrCreateChildPreviewWindow();
+                bool shown = ShowPathInWindow(child, target.FilePath, pos.X, pos.Y);
+                if (shown && !token.IsCancellationRequested && _childCurrentHoverKey == target.Key)
+                {
+                    CleanupChildTemp();
+                    _childShownKey = target.Key;
+                    _childShownTarget = target;
+                    _childLeaveStart = DateTime.MinValue;
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch
+        {
+            if (tempDir != null)
+            {
+                try { Directory.Delete(tempDir, true); } catch { }
+            }
+        }
+        finally
+        {
+            if (_childLoadingKey == target.Key) _childLoadingKey = null;
+            if (ReferenceEquals(_childLoadCts, cts))
+            {
+                _childLoadCts = null;
+                cts.Dispose();
+            }
+        }
+    }
+
+    private PreviewWindow? GetPinnedWindowAtPoint(System.Drawing.Point pos)
     {
         if (_pinnedWindows.Count == 0) return null;
 
@@ -445,7 +706,6 @@ public partial class App : System.Windows.Application
 
         foreach (var win in _pinnedWindows)
         {
-            if (!win.IsFolderContent) continue;
             if (new WindowInteropHelper(win).Handle == root)
                 return win;
         }
@@ -546,6 +806,8 @@ public partial class App : System.Windows.Application
             try { _childPreviewWindow.Close(); } catch { }
             _childPreviewWindow = null;
         }
+        HideChildPreview();
+        CleanupChildTemp();
 
         foreach (var pinned in _pinnedWindows.ToArray())
         {
@@ -611,7 +873,7 @@ public partial class App : System.Windows.Application
 
         string? filePath = null;
         bool isHoverSource = false;
-        PreviewWindow? transientFolderWindow = null;
+        ChildHoverTarget? hoverTarget = null;
 
         if (isExplorerForeground)
         {
@@ -628,18 +890,45 @@ public partial class App : System.Windows.Application
         }
         else
         {
-            var pinnedFolder = GetPinnedFolderWindowAtPoint(pos);
-            if (pinnedFolder != null)
+            var pinnedWindow = GetPinnedWindowAtPoint(pos);
+            if (pinnedWindow != null)
             {
                 interval = mouseMoved ? FastInterval : MediumInterval;
-                filePath = pinnedFolder.GetFolderItemPathUnderCursor();
-                isHoverSource = filePath != null;
+                if (pinnedWindow.IsFolderContent)
+                {
+                    filePath = pinnedWindow.GetFolderItemPathUnderCursor();
+                    isHoverSource = filePath != null;
+                }
+                else if (pinnedWindow.IsArchiveContent && !string.IsNullOrEmpty(pinnedWindow.CurrentFilePath))
+                {
+                    var item = pinnedWindow.GetArchiveItemUnderCursor();
+                    if (item != null && (!item.IsDirectory || SettingsManager.Current.ArchiveFolderPreview))
+                        hoverTarget = CreateArchiveTarget(pinnedWindow.CurrentFilePath!, item);
+                }
             }
             else
             {
-                transientFolderWindow = GetTransientFolderWindowAtPoint(pos);
+                var transientFolderWindow = GetTransientFolderWindowAtPoint(pos);
                 if (transientFolderWindow != null)
+                {
                     interval = mouseMoved ? FastInterval : MediumInterval;
+                    var itemPath = transientFolderWindow.GetFolderItemPathUnderCursor();
+                    if (itemPath != null) hoverTarget = CreatePhysicalTarget(itemPath);
+                }
+                else
+                {
+                    var transientArchive = GetTransientArchiveWindowAtPoint(pos);
+                    if (transientArchive != null)
+                    {
+                        interval = mouseMoved ? FastInterval : MediumInterval;
+                        if (!string.IsNullOrEmpty(transientArchive.CurrentFilePath))
+                        {
+                            var item = transientArchive.GetArchiveItemUnderCursor();
+                            if (item != null && (!item.IsDirectory || SettingsManager.Current.ArchiveFolderPreview))
+                                hoverTarget = CreateArchiveTarget(transientArchive.CurrentFilePath!, item);
+                        }
+                    }
+                }
             }
         }
 
@@ -774,7 +1063,7 @@ public partial class App : System.Windows.Application
             }
         }
 
-        UpdateChildPreview(transientFolderWindow, pos, now);
+        UpdateChildPreview(hoverTarget, pos, now);
     }
 
     private async Task<(bool Valid, string? Path)> ResolveFileUnderCursorAsync(System.Drawing.Point pos, DateTime now)

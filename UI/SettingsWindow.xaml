@@ -78,6 +78,13 @@
                         <TextBlock Text="{x:Static loc:Localization.MaxFileSize}" FontWeight="Bold" Margin="0,0,0,10"/>
                         <TextBox x:Name="TxtMaxSize" Width="100" HorizontalAlignment="Left" TextAlignment="Center" Margin="0,0,0,15"/>
 
+                        <TextBlock Text="{x:Static loc:Localization.MaxArchivePreviewSize}" FontWeight="Bold" Margin="0,0,0,5"/>
+                        <TextBox x:Name="TxtArchivePreviewMaxSize" Width="100" HorizontalAlignment="Left" TextAlignment="Center" Margin="0,0,0,15"/>
+
+                        <CheckBox x:Name="ChkArchiveFolderPreview"
+                                  Content="{x:Static loc:Localization.ArchiveFolderPreview}"
+                                  Margin="0,0,0,15"/>
+
                         <TextBlock Text="{x:Static loc:Localization.MaxArchiveEntries}" FontWeight="Bold" Margin="0,0,0,5"/>
                         <TextBox x:Name="TxtMaxArchiveEntries" Width="100" HorizontalAlignment="Left" TextAlignment="Center" Margin="0,0,0,15"/>
 

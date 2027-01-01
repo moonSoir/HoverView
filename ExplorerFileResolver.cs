@@ -207,10 +207,23 @@ public sealed class ExplorerFileResolver : IDisposable
 
             var folderPath = GetCurrentExplorerFolderCached(rootHwnd, activeTabHwnd);
             Log($"FolderPath = '{folderPath}'");
-            if (string.IsNullOrEmpty(folderPath)) { Log("FAIL: folderPath пустой"); return null; }
+
+            if (string.IsNullOrEmpty(folderPath))
+            {
+                // Виртуальные пространства (например, Корзина): пробуем найти реальный файл $R.
+                var recycled = RecycleBinHelper.FindPhysicalPath(fileName);
+                Log($"Recycle fallback (empty folder): '{recycled}'");
+                return recycled;
+            }
 
             var fullPath = Path.Combine(folderPath, fileName);
             bool exists = File.Exists(fullPath) || Directory.Exists(fullPath);
+            if (!exists && RecycleBinHelper.IsRecycleBinPath(folderPath))
+            {
+                var recycled = RecycleBinHelper.FindPhysicalPath(fileName);
+                Log($"Recycle fallback: '{recycled}'");
+                if (recycled != null) return recycled;
+            }
             Log($"FullPath = '{fullPath}', exists={exists}");
             return exists ? fullPath : null;
         }

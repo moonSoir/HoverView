@@ -1,12 +1,78 @@
 <Window x:Class="PeekScope.UI.PreviewWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:anim="https://github.com/whistyun/AnimatedImage.Wpf"
         xmlns:avalonedit="http://icsharpcode.net/sharpdevelop/avalonedit"
         xmlns:loc="clr-namespace:PeekScope"
         WindowStyle="None" AllowsTransparency="False" Background="#FF1E1E1E"
         ShowActivated="False" Topmost="True" ResizeMode="NoResize"
         Width="400" Height="300" ShowInTaskbar="False">
+    <Window.Resources>
+        <Style x:Key="ArchiveExpanderStyle" TargetType="ToggleButton">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border Background="Transparent" Width="16" Height="16">
+                            <TextBlock x:Name="Arrow" Text="▶" FontSize="8" Foreground="#FF9A9A9A"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Arrow" Property="Text" Value="▼"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ArchiveTreeItemStyle" TargetType="TreeViewItem">
+            <Setter Property="IsExpanded" Value="False"/>
+            <Setter Property="Foreground" Value="#FFD4D4D4"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TreeViewItem">
+                        <StackPanel>
+                            <Border x:Name="Bd" CornerRadius="3"
+                                    Padding="2,2" Margin="0,0,2,1"
+                                    Background="{TemplateBinding Background}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="16"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ToggleButton x:Name="Expander" Grid.Column="0"
+                                                  ClickMode="Press"
+                                                  IsChecked="{Binding Path=IsExpanded, RelativeSource={RelativeSource TemplatedParent}}"
+                                                  Style="{StaticResource ArchiveExpanderStyle}"/>
+                                    <ContentPresenter x:Name="PART_Header" Grid.Column="1"
+                                                      ContentSource="Header" VerticalAlignment="Center"
+                                                      HorizontalAlignment="Stretch"/>
+                                </Grid>
+                            </Border>
+                            <ItemsPresenter x:Name="ItemsHost" Margin="14,0,0,0"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="False">
+                                <Setter TargetName="ItemsHost" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                            <Trigger Property="HasItems" Value="False">
+                                <Setter TargetName="Expander" Property="Visibility" Value="Hidden"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#664B5563"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -34,8 +100,7 @@
         <Grid x:Name="ContentHost" Grid.Row="1">
             <!-- Изображения и GIF -->
             <Image x:Name="PreviewImage" Stretch="Uniform" Visibility="Collapsed"
-                   RenderOptions.BitmapScalingMode="HighQuality"
-                   anim:ImageBehavior.AnimatedSource="{Binding ElementName=PreviewImage, Path=Tag}" />
+                   RenderOptions.BitmapScalingMode="HighQuality" />
                    
             <!-- Видео -->
             <MediaElement x:Name="PreviewVideo" Stretch="Uniform" 
@@ -134,14 +199,10 @@
 
             <!-- Дерево для архивов -->
             <TreeView x:Name="ArchiveTree" Visibility="Collapsed" Background="#FF1E1E1E" 
-                      Foreground="#FFD4D4D4" BorderThickness="0" Padding="5">
-                <TreeView.Resources>
-                    <Style TargetType="TreeViewItem">
-                        <Setter Property="IsExpanded" Value="True"/>
-                        <Setter Property="Foreground" Value="#FFD4D4D4"/>
-                    </Style>
-                </TreeView.Resources>
-            </TreeView>
+                      Foreground="#FFD4D4D4" BorderThickness="0" Padding="5"
+                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                      MouseMove="ArchiveTree_MouseMove" MouseLeave="ArchiveTree_MouseLeave"
+                      ItemContainerStyle="{StaticResource ArchiveTreeItemStyle}"/>
         </Grid>
 
         <!-- Управление видео (видно только в закреплённом режиме для видео) -->
