@@ -70,6 +70,8 @@ public partial class SettingsWindow : Window
         TxtTextFormats.Text = string.Join(", ", s.TextFormats);
         TxtArchiveFormats.Text = string.Join(", ", s.ArchiveFormats);
         TxtFontFormats.Text = string.Join(", ", s.FontFormats);
+        TxtDocumentFormats.Text = string.Join(", ", s.DocumentFormats);
+        ChkUseOfficeForDocuments.IsChecked = s.UseOfficeForDocuments;
 
         TxtMaxSize.Text = s.MaxFileSizeMb.ToString();
         TxtArchivePreviewMaxSize.Text = s.ArchivePreviewMaxSizeMb.ToString();
@@ -94,7 +96,7 @@ public partial class SettingsWindow : Window
             }
         }
 
-        TxtVersion.Text = s.Version;
+        TxtVersion.Text = GetAppVersion();
         TxtAuthor.Text = string.Format(Localization.Get("Author"), s.Author);
         TxtGitHub.Text = s.GitHubUrl;
 
@@ -122,6 +124,16 @@ public partial class SettingsWindow : Window
     private void BtnResetHotkey_Click(object sender, RoutedEventArgs e)
     {
         TxtPinHotkey.Text = HotkeyGesture.DefaultString;
+    }
+
+    private static string GetAppVersion()
+    {
+        try
+        {
+            var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+            return v != null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "1.5.0";
+        }
+        catch { return "1.5.0"; }
     }
 
     private void RefreshFileExtensionsStatus()
@@ -256,6 +268,8 @@ public partial class SettingsWindow : Window
         s.TextFormats = ParseFormats(TxtTextFormats.Text);
         s.ArchiveFormats = ParseFormats(TxtArchiveFormats.Text);
         s.FontFormats = ParseFormats(TxtFontFormats.Text);
+        s.DocumentFormats = ParseFormats(TxtDocumentFormats.Text);
+        s.UseOfficeForDocuments = ChkUseOfficeForDocuments.IsChecked ?? false;
 
         SettingsManager.Save();
         AutoStartManager.Apply(s.AutoStart);

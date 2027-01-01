@@ -81,6 +81,8 @@
   <data name="Text" xml:space="preserve"><value>Текст/Код:</value></data>
   <data name="Archives" xml:space="preserve"><value>Архивы:</value></data>
   <data name="Fonts" xml:space="preserve"><value>Шрифты:</value></data>
+  <data name="Documents" xml:space="preserve"><value>Документы:</value></data>
+  <data name="UseOfficeForDocuments" xml:space="preserve"><value>Использовать Office/LibreOffice для документов (если установлены)</value></data>
   <data name="MaxFileSize" xml:space="preserve"><value>Максимальный размер файла (МБ, 0 = без ограничений)</value></data>
   <data name="MaxArchivePreviewSize" xml:space="preserve"><value>Максимальный размер файла из архива (МБ, 0 = без ограничений)</value></data>
   <data name="ArchiveFolderPreview" xml:space="preserve"><value>Показывать предпросмотр папок внутри архивов при наведении</value></data>
@@ -115,6 +117,10 @@
     <data name="InfoAudio" xml:space="preserve"><value>Аудио:</value></data>
     <data name="InfoText" xml:space="preserve"><value>Текст:</value></data>
     <data name="InfoFont" xml:space="preserve"><value>Шрифт:</value></data>
+    <data name="InfoDocument" xml:space="preserve"><value>Документ:</value></data>
+    <data name="InfoPages" xml:space="preserve"><value>Страниц:</value></data>
+    <data name="ErrorOfficeRequired" xml:space="preserve"><value>Для форматов .doc/.xls/.ppt включите использование Office/LibreOffice в настройках.</value></data>
+    <data name="ErrorOfficeNotAvailable" xml:space="preserve"><value>Office/LibreOffice не найдены или не удалось преобразовать документ.</value></data>
     <data name="InfoFolder" xml:space="preserve"><value>Папка:</value></data>
     <data name="InfoFolderEmpty" xml:space="preserve"><value>Папка пуста</value></data>
     <data name="InfoFolderTruncated" xml:space="preserve"><value>Папка: {0} (показаны первые {1})</value></data>

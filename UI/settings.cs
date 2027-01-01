@@ -72,6 +72,14 @@ public class AppSettings
         ".txt", ".log", ".json", ".xml", ".csv", ".md", ".markdown", ".ini", ".config", 
         ".cs", ".cpp", ".h", ".py", ".pyw", ".rpy", ".js", ".html", ".htm", ".xhtml", ".css" 
     };
+    public List<string> DocumentFormats { get; set; } = new()
+    {
+        ".rtf", ".epub"
+#if EXTENDED
+        , ".pdf", ".docx", ".xlsx", ".pptx", ".doc", ".xls", ".ppt"
+#endif
+    };
+    public bool UseOfficeForDocuments { get; set; } = false;
     public List<string> ArchiveFormats { get; set; } = new() 
     { 
         ".zip", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz" 
@@ -94,7 +102,7 @@ public class AppSettings
     /// <summary>Версия схемы настроек — используется для мягкой миграции новых форматов по умолчанию.</summary>
     public int SchemaVersion { get; set; } = 0;
     
-    private string _version = "1.4.0";
+    private string _version = "1.5.0";
     public string Version 
     { 
         get => _version;
@@ -103,7 +111,7 @@ public class AppSettings
             if (Regex.IsMatch(value, @"^\d+\.\d+\.\d+$"))
                 _version = value;
             else
-                _version = "1.4.0";
+                _version = "1.5.0";
         }
     }
 }
@@ -148,6 +156,7 @@ public static class SettingsManager
         s.TextFormats = NormalizeList(s.TextFormats, defaults.TextFormats);
         s.ArchiveFormats = NormalizeList(s.ArchiveFormats, defaults.ArchiveFormats);
         s.FontFormats = NormalizeList(s.FontFormats, defaults.FontFormats);
+        s.DocumentFormats = NormalizeList(s.DocumentFormats, defaults.DocumentFormats);
 
         if (string.IsNullOrWhiteSpace(s.Language)) s.Language = defaults.Language;
         if (string.IsNullOrWhiteSpace(s.Author)) s.Author = defaults.Author;
@@ -178,6 +187,7 @@ public static class SettingsManager
             MergeLists(s.TextFormats, defaults.TextFormats);
             MergeLists(s.ArchiveFormats, defaults.ArchiveFormats);
             MergeLists(s.FontFormats, defaults.FontFormats);
+            MergeLists(s.DocumentFormats, defaults.DocumentFormats);
             s.SchemaVersion = currentSchemaVersion;
         }
 

@@ -73,7 +73,14 @@
                         <TextBox x:Name="TxtArchiveFormats" Margin="0,0,0,15"/>
 
                         <TextBlock Text="{x:Static loc:Localization.Fonts}" Margin="0,0,0,5"/>
-                        <TextBox x:Name="TxtFontFormats" Margin="0,0,0,20"/>
+                        <TextBox x:Name="TxtFontFormats" Margin="0,0,0,15"/>
+
+                        <TextBlock Text="{x:Static loc:Localization.Documents}" Margin="0,0,0,5"/>
+                        <TextBox x:Name="TxtDocumentFormats" Margin="0,0,0,10"/>
+
+                        <CheckBox x:Name="ChkUseOfficeForDocuments"
+                                  Content="{x:Static loc:Localization.UseOfficeForDocuments}"
+                                  Margin="0,0,0,20"/>
 
                         <TextBlock Text="{x:Static loc:Localization.MaxFileSize}" FontWeight="Bold" Margin="0,0,0,10"/>
                         <TextBox x:Name="TxtMaxSize" Width="100" HorizontalAlignment="Left" TextAlignment="Center" Margin="0,0,0,15"/>

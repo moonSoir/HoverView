@@ -21,6 +21,7 @@
 - **Fonts**: preview for TTF, OTF, TTC, OTC — family name, style, sample text at multiple sizes.
 - **Archives**: ZIP, 7Z, RAR, TAR, GZ, BZ2, XZ — displayed as a tree of folders and files. Hovering a file or folder inside the archive window (pinned or hovered) opens a separate preview: files are extracted to a temporary file with a size limit (configurable, 100 MB by default), folders are shown as a virtual list of their contents (can be disabled in settings).
 - **Recycle Bin**: preview deleted files and folders directly in Explorer's Recycle Bin (including nested preview of contents of deleted folders).
+- **Documents**: RTF and EPUB (in both builds). The extended build also supports PDF (scrollable pages), DOCX, XLSX, PPTX — via built-in parsers (Open XML SDK / PDFium / HTML); DOCX/EPUB images are displayed. In settings you can enable rendering through installed Office/LibreOffice (PDF conversion); legacy `.doc/.xls/.ppt` are shown only when Office/LibreOffice rendering is enabled.
 - **File Info**: the bottom panel shows resolution, size, duration, and bitrate (for audio), and the number of files in an archive.
 - **Smart Positioning**: the window automatically fits within the monitor boundaries (multi-monitor and DPI aware).
 - **Flexible Settings**:

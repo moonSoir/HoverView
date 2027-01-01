@@ -161,6 +161,7 @@ public partial class App : System.Windows.Application
         foreach (var ext in SettingsManager.Current.TextFormats) _supportedExtensions.Add(ext);
         foreach (var ext in SettingsManager.Current.ArchiveFormats) _supportedExtensions.Add(ext);
         foreach (var ext in SettingsManager.Current.FontFormats) _supportedExtensions.Add(ext);
+        foreach (var ext in SettingsManager.Current.DocumentFormats) _supportedExtensions.Add(ext);
 
         // Сбрасываем кэш проверки папок, т.к. набор расширений мог измениться
         _lastCheckedFolder = null;
@@ -989,9 +990,10 @@ public partial class App : System.Windows.Application
             var ext = Path.GetExtension(_currentShownFilePath).ToLowerInvariant();
             bool isText = SettingsManager.Current.TextFormats.Contains(ext);
             bool isArchive = SettingsManager.Current.ArchiveFormats.Contains(ext);
+            bool isDocument = SettingsManager.Current.DocumentFormats.Contains(ext);
             bool isFolder = _previewWindow.IsFolderContent;
 
-            if (isText || isArchive || isFolder)
+            if (isText || isArchive || isDocument || isFolder)
             {
                 var previewHwnd = new System.Windows.Interop.WindowInteropHelper(_previewWindow).Handle;
                 if (previewHwnd != IntPtr.Zero && GetWindowRect(previewHwnd, out RECT previewRect))

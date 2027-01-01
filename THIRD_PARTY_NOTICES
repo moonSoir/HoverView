@@ -39,6 +39,26 @@ Third-party libraries and components distributed with PeekScope:
   Includes ImageMagick — ImageMagick License — https://imagemagick.org/license/
   License texts and notices: licenses/Apache-2.0.txt, licenses/Magick.NET-Notice.txt
 
+- DocumentFormat.OpenXml — MIT License
+  Copyright (c) Microsoft Corporation
+  https://github.com/dotnet/Open-XML-SDK
+  License text: licenses/MIT.txt
+
+- Docnet.Core — MIT License
+  Copyright (c) Modestas Petravicius
+  https://github.com/GowenGit/docnet
+  License text: licenses/MIT.txt
+
+- PDFium — BSD 3-Clause License
+  Copyright 2014 The PDFium Authors
+  https://pdfium.googlesource.com/pdfium/
+  License text: licenses/PDFium.txt
+
+- HtmlAgilityPack — MIT License
+  Copyright (c) ZZZ Projects, Simon Mourrier, Jeff Klawiter, Stephan Grell
+  https://github.com/zzzprojects/html-agility-pack
+  License text: licenses/MIT.txt
+
 - ExplorerFileResolver.cs is based on ExplorerFileResolver.cs from HoverPeek — MIT License
   Copyright (c) 2026 kyosora
   Licensed under the MIT License. Full text: https://github.com/kyosora/HoverPeek/blob/master/LICENSE

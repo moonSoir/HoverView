@@ -81,6 +81,8 @@
   <data name="Text" xml:space="preserve"><value>Text/Code:</value></data>
   <data name="Archives" xml:space="preserve"><value>Archives:</value></data>
   <data name="Fonts" xml:space="preserve"><value>Fonts:</value></data>
+  <data name="Documents" xml:space="preserve"><value>Documents:</value></data>
+  <data name="UseOfficeForDocuments" xml:space="preserve"><value>Use Office/LibreOffice for documents (if installed)</value></data>
   <data name="MaxFileSize" xml:space="preserve"><value>Max file size (MB, 0 = unlimited)</value></data>
   <data name="MaxArchivePreviewSize" xml:space="preserve"><value>Max file size from archive (MB, 0 = unlimited)</value></data>
   <data name="ArchiveFolderPreview" xml:space="preserve"><value>Preview folders inside archives on hover</value></data>
@@ -115,6 +117,10 @@
     <data name="InfoAudio" xml:space="preserve"><value>Audio:</value></data>
     <data name="InfoText" xml:space="preserve"><value>Text:</value></data>
     <data name="InfoFont" xml:space="preserve"><value>Font:</value></data>
+    <data name="InfoDocument" xml:space="preserve"><value>Document:</value></data>
+    <data name="InfoPages" xml:space="preserve"><value>Pages:</value></data>
+    <data name="ErrorOfficeRequired" xml:space="preserve"><value>Enable Office/LibreOffice document rendering in settings for .doc/.xls/.ppt files.</value></data>
+    <data name="ErrorOfficeNotAvailable" xml:space="preserve"><value>Office/LibreOffice not found or failed to convert the document.</value></data>
     <data name="InfoFolder" xml:space="preserve"><value>Folder:</value></data>
     <data name="InfoFolderEmpty" xml:space="preserve"><value>Folder is empty</value></data>
     <data name="InfoFolderTruncated" xml:space="preserve"><value>Folder: {0} (showing first {1})</value></data>

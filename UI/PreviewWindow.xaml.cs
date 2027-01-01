@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -452,6 +453,11 @@ public partial class PreviewWindow : Window
         else if (settings.FontFormats.Contains(ext))
         {
             _ = ShowFontPreviewAsync(filePath, token);
+            success = true;
+        }
+        else if (settings.DocumentFormats.Contains(ext))
+        {
+            _ = ShowDocumentAsync(filePath, token);
             success = true;
         }
         else if (settings.VideoFormats.Contains(ext))
@@ -1473,6 +1479,120 @@ public partial class PreviewWindow : Window
         {
             ShowErrorDeferred(Localization.Get("InfoText"), ex.Message, token);
         }
+    }
+
+    // --- Предпросмотр документов (RTF — везде; остальные — extended) ---
+    private async Task ShowDocumentAsync(string path, CancellationToken token)
+    {
+        try
+        {
+            var fi = new FileInfo(path);
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+
+            if (ext == ".rtf")
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (token.IsCancellationRequested) return;
+                    PreviewImage.Visibility = Visibility.Collapsed;
+                    PreviewVideo.Visibility = Visibility.Collapsed;
+#if EXTENDED
+                    if (_vlcVideoView != null) _vlcVideoView.Visibility = Visibility.Collapsed;
+#endif
+                    AudioPanel.Visibility = Visibility.Collapsed;
+                    TextScroll.Visibility = Visibility.Collapsed;
+                    CodeEditor.Visibility = Visibility.Collapsed;
+                    FontScroll.Visibility = Visibility.Collapsed;
+                    FolderList.Visibility = Visibility.Collapsed;
+                    FolderEmptyText.Visibility = Visibility.Collapsed;
+                    ArchiveTree.Visibility = Visibility.Collapsed;
+                    _isFolderContent = false;
+                    _isArchiveContent = false;
+
+                    var doc = new FlowDocument
+                    {
+                        Background = System.Windows.Media.Brushes.White,
+                        Foreground = System.Windows.Media.Brushes.Black,
+                        PagePadding = new Thickness(12)
+                    };
+                    using (var fs = File.OpenRead(path))
+                    {
+                        var range = new TextRange(doc.ContentStart, doc.ContentEnd);
+                        range.Load(fs, System.Windows.DataFormats.Rtf);
+                    }
+                    MarkdownViewer.Document = doc;
+                    MarkdownViewer.Visibility = Visibility.Visible;
+                    FileInfoText.Text = $"{Localization.Get("InfoDocument")} {FormatFileSize(fi.Length)}";
+                });
+                return;
+            }
+
+            if (ext == ".epub")
+            {
+                var epubModel = await EpubPreviewService.LoadAsync(path, token);
+                if (token.IsCancellationRequested) return;
+                if (!string.IsNullOrEmpty(epubModel.Error))
+                {
+                    ShowErrorDeferred(Localization.Get("InfoDocument"), epubModel.Error, token);
+                    return;
+                }
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    if (token.IsCancellationRequested) return;
+                    DisplayDocumentModel(epubModel, fi);
+                });
+                return;
+            }
+
+#if EXTENDED
+            var model = await DocumentPreviewService.LoadAsync(path, token);
+            if (token.IsCancellationRequested) return;
+            if (!string.IsNullOrEmpty(model.Error))
+            {
+                ShowErrorDeferred(Localization.Get("InfoDocument"), model.Error, token);
+                return;
+            }
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (token.IsCancellationRequested) return;
+                DisplayDocumentModel(model, fi);
+            });
+#endif
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            ShowErrorDeferred(Localization.Get("InfoDocument"), ex.Message, token);
+        }
+    }
+
+    private void DisplayDocumentModel(DocModel model, FileInfo fi)
+    {
+        PreviewImage.Tag = null;
+        AnimatedImage.Wpf.ImageBehavior.SetAnimatedSource(PreviewImage, null!);
+        PreviewImage.Visibility = Visibility.Collapsed;
+        PreviewVideo.Visibility = Visibility.Collapsed;
+#if EXTENDED
+        if (_vlcVideoView != null) _vlcVideoView.Visibility = Visibility.Collapsed;
+#endif
+        AudioPanel.Visibility = Visibility.Collapsed;
+        TextScroll.Visibility = Visibility.Collapsed;
+        CodeEditor.Visibility = Visibility.Collapsed;
+        FontScroll.Visibility = Visibility.Collapsed;
+        FolderList.Visibility = Visibility.Collapsed;
+        FolderEmptyText.Visibility = Visibility.Collapsed;
+        ArchiveTree.Visibility = Visibility.Collapsed;
+        _isFolderContent = false;
+        _isArchiveContent = false;
+
+        MarkdownViewer.Document = DocumentRenderHelper.BuildFlowDocument(model);
+        MarkdownViewer.Visibility = Visibility.Visible;
+
+        string info = $"{Localization.Get("InfoDocument")} {FormatFileSize(fi.Length)}";
+        if (model.Pages > 1)
+            info += $" | {Localization.Get("InfoPages")} {model.Pages}";
+        FileInfoText.Text = info;
     }
 
     // --- Предпросмотр папки ---

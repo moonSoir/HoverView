@@ -18,7 +18,7 @@
     <Product>PeekScope</Product>
     <Copyright>Copyright © 2026 zes / moonSoir.</Copyright>
     <Description>Утилита для предпросмотра файлов при наведении в Проводнике Windows.</Description>
-    <Version>1.4.0</Version>
+    <Version>1.5.0</Version>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Release-Extended' Or '$(Configuration)' == 'Debug-Extended'">
@@ -43,6 +43,7 @@
     <PackageReference Include="SharpCompress" Version="0.50.7" />
     <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
     <PackageReference Include="Markdig" Version="1.8.0" />
+    <PackageReference Include="HtmlAgilityPack" Version="1.13.2" />
   </ItemGroup>
 
   <!-- Расширенная сборка: LibVLC (видео/аудио) + Magick.NET (доп. форматы изображений) -->
@@ -51,6 +52,8 @@
     <PackageReference Include="LibVLCSharp.WPF" Version="3.10.2" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24" />
     <PackageReference Include="Magick.NET-Q8-x64" Version="15.1.2" />
+    <PackageReference Include="DocumentFormat.OpenXml" Version="3.5.1" />
+    <PackageReference Include="Docnet.Core" Version="2.6.0" />
   </ItemGroup>
 
 </Project>
