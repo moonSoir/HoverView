@@ -37,7 +37,7 @@ public partial class PreviewWindow : Window
     private const double FramePadding = 10.0;
 
     // --- Кэш изображений ---
-    private static readonly Dictionary<string, BitmapImage> _imageCache = new();
+    private static readonly Dictionary<string, BitmapSource> _imageCache = new();
     private static readonly LinkedList<string> _cacheLru = new();
     private static long _currentCacheBytes = 0;
     private static int MaxCacheSize => SettingsManager.Current.MaxCacheSize;
@@ -60,6 +60,8 @@ public partial class PreviewWindow : Window
     private const int MaxFolderEntries = 2000;
     private bool _isFolderContent;
     private bool _isArchiveContent;
+    private readonly List<string> _folderHistory = new();
+    private string? _currentFolderPath;
     private TreeViewItem? _hoveredArchiveItem;
     private static readonly SolidColorBrush ArchiveHoverBrush =
         CreateFrozenBrush(0x55, 0x3B, 0x82, 0xF6);
@@ -74,6 +76,12 @@ public partial class PreviewWindow : Window
     public bool IsArchiveContent => _isArchiveContent;
     public string? DisplayFileName { get; set; }
     public string? OwnedTempDirectory { get; set; }
+
+    // Масштабирование и GIF
+    private bool _isGifContent;
+    private bool _gifPaused;
+    private double _imageZoom = 1.0;
+    private double _docZoom = 1.0;
 
     // Управление видео
     private bool _isVideoContent;
@@ -186,6 +194,8 @@ public partial class PreviewWindow : Window
                 ? DisplayFileName
                 : Path.GetFileName(CurrentFilePath ?? string.Empty);
             TitleBar.Visibility = Visibility.Visible;
+            BtnGifPlayPause.Visibility = _isGifContent ? Visibility.Visible : Visibility.Collapsed;
+            BtnGifPlayPause.Content = _gifPaused ? "▶" : "⏸";
             Height += PinnedTitleBarHeight;
             if (_isVideoContent)
             {
@@ -201,6 +211,7 @@ public partial class PreviewWindow : Window
         else
         {
             TitleBar.Visibility = Visibility.Collapsed;
+            BtnGifPlayPause.Visibility = Visibility.Collapsed;
             double reduce = PinnedTitleBarHeight;
             if (VideoControls.Visibility == Visibility.Visible)
             {
@@ -417,6 +428,70 @@ public partial class PreviewWindow : Window
         UnpinRequested?.Invoke(this, EventArgs.Empty);
     }
 
+    private void BtnGifPlayPause_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var controller = AnimatedImage.Wpf.ImageBehavior.GetAnimationController(PreviewImage);
+            if (controller == null) return;
+            if (controller.IsPaused)
+            {
+                controller.Play();
+                _gifPaused = false;
+            }
+            else
+            {
+                controller.Pause();
+                _gifPaused = true;
+            }
+            BtnGifPlayPause.Content = _gifPaused ? "▶" : "⏸";
+        }
+        catch { }
+    }
+
+    private void Window_PreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        if ((Keyboard.Modifiers & ModifierKeys.Shift) == 0) return;
+
+        double factor = e.Delta > 0 ? 1.1 : 1.0 / 1.1;
+        if (MarkdownViewer.Visibility == Visibility.Visible)
+        {
+            _docZoom = Math.Clamp(_docZoom * factor, 0.5, 4.0);
+            MarkdownViewer.Zoom = _docZoom * 100.0;
+            e.Handled = true;
+        }
+        else if (PreviewImage.Visibility == Visibility.Visible)
+        {
+            _imageZoom = Math.Clamp(_imageZoom * factor, 0.25, 8.0);
+            ApplyImageZoom();
+            e.Handled = true;
+        }
+    }
+
+    private void ApplyImageZoom()
+    {
+        var scale = new ScaleTransform(_imageZoom, _imageZoom);
+        PreviewImage.LayoutTransform = scale;
+    }
+
+    private void FitImageToViewport(BitmapSource bmp)
+    {
+        try
+        {
+            _imageZoom = 1.0;
+            PreviewImage.LayoutTransform = Transform.Identity;
+            double availW = ContentHost.ActualWidth > 10 ? ContentHost.ActualWidth : Math.Max(50, Width - 4);
+            double availH = ContentHost.ActualHeight > 10 ? ContentHost.ActualHeight : Math.Max(50, Height - 48);
+            if (bmp.PixelWidth <= 0 || bmp.PixelHeight <= 0) return;
+            double scale = Math.Min(availW / bmp.PixelWidth, availH / bmp.PixelHeight);
+            if (scale <= 0 || double.IsInfinity(scale)) scale = 1;
+            PreviewImage.Width = Math.Max(1, bmp.PixelWidth * scale);
+            PreviewImage.Height = Math.Max(1, bmp.PixelHeight * scale);
+            ImageScroll.ScrollToHome();
+        }
+        catch { }
+    }
+
     /// <summary>
     /// Показывает предпросмотр файла. Возвращает false, если показать содержимое невозможно
     /// (окно при этом скрывается).
@@ -437,6 +512,7 @@ public partial class PreviewWindow : Window
         Height = _baseWindowHeight;
 
         var ext = Path.GetExtension(filePath).ToLowerInvariant();
+        _isGifContent = ext == ".gif";
         var settings = SettingsManager.Current;
         bool success = false;
 
@@ -467,9 +543,15 @@ public partial class PreviewWindow : Window
         else if (settings.TextFormats.Contains(ext))
         {
             if (IsMarkdownExtension(ext))
-                _ = ShowMarkdownAsync(filePath, token);
+            {
+                if (settings.EnableMarkdownRendering) _ = ShowMarkdownAsync(filePath, token);
+                else _ = ShowTextAsync(filePath, token);
+            }
             else if (CodeHighlighting.TryGetSyntaxName(ext, out _))
-                _ = ShowCodeAsync(filePath, token);
+            {
+                if (settings.EnableSyntaxHighlighting) _ = ShowCodeAsync(filePath, token);
+                else _ = ShowTextAsync(filePath, token);
+            }
             else
                 _ = ShowTextAsync(filePath, token);
             success = true;
@@ -541,6 +623,13 @@ public partial class PreviewWindow : Window
         _isVideoContent = false;
         _isFolderContent = false;
         _isArchiveContent = false;
+        _isGifContent = false;
+        _gifPaused = false;
+        _imageZoom = 1.0;
+        _docZoom = 1.0;
+        PreviewImage.LayoutTransform = Transform.Identity;
+        MarkdownViewer.Zoom = 100;
+        BtnGifPlayPause.Visibility = Visibility.Collapsed;
         _videoIsPlaying = false;
         _isSeeking = false;
         StopVideoPositionTimer();
@@ -590,6 +679,12 @@ public partial class PreviewWindow : Window
         FolderList.ItemsSource = null;
         FolderList.Visibility = Visibility.Collapsed;
         FolderEmptyText.Visibility = Visibility.Collapsed;
+        _folderHistory.Clear();
+        _currentFolderPath = null;
+        FolderNavBar.Visibility = Visibility.Collapsed;
+        TxtFolderPath.Text = string.Empty;
+        BtnFolderBack.IsEnabled = false;
+        BtnFolderUp.IsEnabled = false;
 
         ArchiveTree.Items.Clear();
         ArchiveTree.Visibility = Visibility.Collapsed;
@@ -647,6 +742,7 @@ public partial class PreviewWindow : Window
         VideoControls.Visibility = Visibility.Collapsed;
         FolderList.Visibility = Visibility.Collapsed;
         FolderEmptyText.Visibility = Visibility.Collapsed;
+        FolderNavBar.Visibility = Visibility.Collapsed;
         _currentVideoPath = "";
         _currentAudioPath = "";
 
@@ -663,6 +759,7 @@ public partial class PreviewWindow : Window
     private void ShowErrorDeferred(string category, string? details, CancellationToken token)
     {
         if (token.IsCancellationRequested) return;
+        AppLog.Error(category, message: details);
         _ = Dispatcher.InvokeAsync(() =>
         {
             if (token.IsCancellationRequested) return;
@@ -674,8 +771,52 @@ public partial class PreviewWindow : Window
     private static string BuildImageCacheKey(string path, DpiScale dpi)
     {
         var s = SettingsManager.Current;
+        string stamp = "";
+        try
+        {
+            var fi = new FileInfo(path);
+            stamp = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{fi.Length}:{fi.LastWriteTimeUtc.Ticks}");
+        }
+        catch { }
         return string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"{path}|{s.WindowWidth}x{s.WindowHeight}|{dpi.ScaleX:0.###}x{dpi.ScaleY:0.###}|{s.AutoSizeToContent}|{s.UseMinimalFrame}");
+            $"{path}|{stamp}|{s.WindowWidth}x{s.WindowHeight}|{dpi.ScaleX:0.###}x{dpi.ScaleY:0.###}|{s.AutoSizeToContent}|{s.UseMinimalFrame}");
+    }
+
+    private static BitmapSource ApplyExifOrientation(BitmapImage bmp, string path)
+    {
+        try
+        {
+            string ext = Path.GetExtension(path);
+            if (!ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase) && !ext.Equals(".jpeg", StringComparison.OrdinalIgnoreCase))
+                return bmp;
+            int orientation = 1;
+            using (var fs = File.OpenRead(path))
+            {
+                var decoder = BitmapDecoder.Create(fs, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+                if (decoder.Frames.Count > 0 && decoder.Frames[0].Metadata is BitmapMetadata meta)
+                {
+                    var value = meta.GetQuery("/app1/ifd/{ushort=274}");
+                    if (value != null) orientation = Convert.ToInt32(value);
+                }
+            }
+            if (orientation <= 1 || orientation > 8) return bmp;
+            Transform? transform = orientation switch
+            {
+                2 => new ScaleTransform(-1, 1),
+                3 => new RotateTransform(180),
+                4 => new ScaleTransform(1, -1),
+                5 => new TransformGroup { Children = { new RotateTransform(90), new ScaleTransform(-1, 1) } },
+                6 => new RotateTransform(90),
+                7 => new TransformGroup { Children = { new RotateTransform(270), new ScaleTransform(-1, 1) } },
+                8 => new RotateTransform(270),
+                _ => null
+            };
+            if (transform == null) return bmp;
+            var tb = new TransformedBitmap(bmp, transform);
+            tb.Freeze();
+            return tb;
+        }
+        catch { return bmp; }
     }
 
     private async Task LoadImageAsync(string path, CancellationToken token)
@@ -685,7 +826,7 @@ public partial class PreviewWindow : Window
             var dpi = GetCurrentDpi();
             var cacheKey = BuildImageCacheKey(path, dpi);
 
-            BitmapImage? bmp = null;
+            BitmapSource? bmp = null;
             int origWidth = 0, origHeight = 0;
 
             if (_imageCache.TryGetValue(cacheKey, out var cachedBmp))
@@ -697,7 +838,7 @@ public partial class PreviewWindow : Window
             }
             else
             {
-                var result = await Task.Run<(BitmapImage? Image, int OrigWidth, int OrigHeight)>(() =>
+                var result = await Task.Run<(BitmapSource? Image, int OrigWidth, int OrigHeight)>(() =>
                 {
                     if (token.IsCancellationRequested) return (null, 0, 0);
 
@@ -721,7 +862,8 @@ public partial class PreviewWindow : Window
                     image.EndInit();
                     image.Freeze();
 
-                    return (image, ow, oh);
+                    BitmapSource oriented = ApplyExifOrientation(image, path);
+                    return (oriented, ow, oh);
                 }, token);
 
                 if (token.IsCancellationRequested || result.Image == null) return;
@@ -767,6 +909,8 @@ public partial class PreviewWindow : Window
                     AdjustWindowToContent(bmp.PixelWidth, bmp.PixelHeight);
                 else if (SettingsManager.Current.UseMinimalFrame)
                     AdjustWindowToContentWithMinimalFrame(bmp.PixelWidth, bmp.PixelHeight);
+
+                FitImageToViewport(bmp);
 
                 var fi = new FileInfo(path);
                 string dims = origWidth > 0 && origHeight > 0 ? $"{origWidth}x{origHeight}" : $"{bmp.PixelWidth}x{bmp.PixelHeight}";
@@ -829,7 +973,7 @@ public partial class PreviewWindow : Window
     }
 
     // --- Кэш с двумя ограничениями ---
-    private static void AddToCache(string key, BitmapImage bmp)
+    private static void AddToCache(string key, BitmapSource bmp)
     {
         if (_imageCache.ContainsKey(key))
         {
@@ -1292,7 +1436,7 @@ public partial class PreviewWindow : Window
 
             string content = await Task.Run(() =>
             {
-                using var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                using var reader = TextEncodingDetector.OpenReader(path);
                 var sb = new StringBuilder();
                 int lineCount = 0;
 
@@ -1358,7 +1502,7 @@ public partial class PreviewWindow : Window
 
             string content = await Task.Run(() =>
             {
-                using var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                using var reader = TextEncodingDetector.OpenReader(path);
                 var sb = new StringBuilder();
                 int lineCount = 0;
 
@@ -1439,7 +1583,7 @@ public partial class PreviewWindow : Window
 
             var parsed = await Task.Run(() =>
             {
-                using var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                using var reader = TextEncodingDetector.OpenReader(path);
                 var sb = new StringBuilder();
                 int lineCount = 0;
                 while (!reader.EndOfStream && (maxLines == 0 || lineCount < maxLines) && !token.IsCancellationRequested)
@@ -1624,8 +1768,8 @@ public partial class PreviewWindow : Window
         }
         catch { }
 
-        var dirs = new List<(string Full, string Name)>();
-        var files = new List<(string Full, string Name, long Size)>();
+        var dirs = new List<(string Full, string Name, DateTime Modified)>();
+        var files = new List<(string Full, string Name, long Size, DateTime Modified)>();
 
         try
         {
@@ -1637,17 +1781,20 @@ public partial class PreviewWindow : Window
                 bool isDir;
                 try { isDir = Directory.Exists(entry); } catch { isDir = false; }
 
+                DateTime modified = DateTime.MinValue;
+                try { modified = File.GetLastWriteTime(entry); } catch { }
+
                 if (isDir)
                 {
                     if (dirs.Count + files.Count < MaxFolderEntries)
-                        dirs.Add((entry, Path.GetFileName(entry)));
+                        dirs.Add((entry, Path.GetFileName(entry), modified));
                 }
                 else
                 {
                     long size = 0;
                     try { size = new FileInfo(entry).Length; } catch { }
                     if (dirs.Count + files.Count < MaxFolderEntries)
-                        files.Add((entry, Path.GetFileName(entry), size));
+                        files.Add((entry, Path.GetFileName(entry), size, modified));
                 }
 
                 if (dirs.Count + files.Count > MaxFolderEntries)
@@ -1677,6 +1824,7 @@ public partial class PreviewWindow : Window
                 DisplayName = d.Name + "/",
                 FullPath = d.Full,
                 IsDirectory = true,
+                ModifiedText = d.Modified == DateTime.MinValue ? "" : d.Modified.ToString("dd.MM.yyyy HH:mm"),
                 Icon = ShellIcons.GetIcon(d.Full, true)
             });
         }
@@ -1692,6 +1840,7 @@ public partial class PreviewWindow : Window
                 IsDirectory = false,
                 Size = f.Size,
                 SizeText = FormatFileSize(f.Size),
+                ModifiedText = f.Modified == DateTime.MinValue ? "" : f.Modified.ToString("dd.MM.yyyy HH:mm"),
                 Icon = ShellIcons.GetIcon(f.Full, false)
             });
         }
@@ -1708,6 +1857,8 @@ public partial class PreviewWindow : Window
             FolderList.ItemsSource = null;
             FolderList.Visibility = Visibility.Collapsed;
             FolderEmptyText.Visibility = Visibility.Collapsed;
+            UpdateFolderNavBar(path);
+            FolderNavBar.Visibility = Visibility.Visible;
 
             await Dispatcher.InvokeAsync(() =>
             {
@@ -1768,6 +1919,48 @@ public partial class PreviewWindow : Window
         return null;
     }
 
+    private void UpdateFolderNavBar(string path)
+    {
+        _currentFolderPath = path;
+        TxtFolderPath.Text = path;
+        BtnFolderBack.IsEnabled = _folderHistory.Count > 0;
+        try { BtnFolderUp.IsEnabled = Directory.GetParent(path) != null; }
+        catch { BtnFolderUp.IsEnabled = false; }
+    }
+
+    private void NavigateToFolder(string path, bool pushCurrent)
+    {
+        if (pushCurrent && !string.IsNullOrEmpty(_currentFolderPath))
+            _folderHistory.Add(_currentFolderPath!);
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
+        _loadCts = new CancellationTokenSource();
+        CurrentFilePath = path;
+        DisplayFileName = null;
+        if (_isPinned)
+            TitleText.Text = Path.GetFileName(path);
+        _ = ShowFolderAsync(path, _loadCts.Token);
+    }
+
+    private void BtnFolderBack_Click(object sender, RoutedEventArgs e)
+    {
+        if (_folderHistory.Count == 0) return;
+        string prev = _folderHistory[_folderHistory.Count - 1];
+        _folderHistory.RemoveAt(_folderHistory.Count - 1);
+        NavigateToFolder(prev, false);
+    }
+
+    private void BtnFolderUp_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(_currentFolderPath)) return;
+        try
+        {
+            var parent = Directory.GetParent(_currentFolderPath);
+            if (parent != null) NavigateToFolder(parent.FullName, true);
+        }
+        catch { }
+    }
+
     private void FolderList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left) return;
@@ -1778,15 +1971,27 @@ public partial class PreviewWindow : Window
             while (element != null && element is not ListBoxItem)
                 element = VisualTreeHelper.GetParent(element);
 
-            if (element is ListBoxItem item && item.DataContext is FolderEntry entry &&
-                !string.IsNullOrEmpty(entry.FullPath))
+            if (element is ListBoxItem item && item.DataContext is FolderEntry entry)
             {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                if (entry.IsDirectory && !string.IsNullOrEmpty(entry.FullPath))
                 {
-                    FileName = entry.FullPath,
-                    UseShellExecute = true
-                });
-                e.Handled = true;
+                    e.Handled = true;
+                    NavigateToFolder(entry.FullPath, true);
+                }
+                else if (!string.IsNullOrEmpty(entry.FullPath))
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = entry.FullPath,
+                        UseShellExecute = true
+                    });
+                    e.Handled = true;
+                }
+                else if (!string.IsNullOrEmpty(entry.ArchivePath) && !string.IsNullOrEmpty(entry.ArchiveEntryKey))
+                {
+                    e.Handled = true;
+                    _ = OpenArchiveEntryAsync(entry.ArchivePath!, entry.ArchiveEntryKey!, entry.DisplayName);
+                }
             }
         }
         catch { }
@@ -2218,6 +2423,48 @@ public partial class PreviewWindow : Window
         }
     }
 
+    private void ArchiveTree_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left) return;
+        var item = FindTreeViewItem(e.OriginalSource as DependencyObject);
+        if (item == null || item.Tag is not ArchiveNode node || string.IsNullOrEmpty(node.FullKey)) return;
+        if (node.IsDirectory)
+        {
+            item.IsExpanded = !item.IsExpanded;
+            e.Handled = true;
+            return;
+        }
+        if (!string.IsNullOrEmpty(CurrentFilePath))
+        {
+            e.Handled = true;
+            _ = OpenArchiveEntryAsync(CurrentFilePath, node.FullKey, node.Name);
+        }
+    }
+
+    private async Task OpenArchiveEntryAsync(string archivePath, string entryKey, string displayName)
+    {
+        try
+        {
+            string fileName = System.IO.Path.GetFileName((displayName ?? "").Replace('\\', '/'));
+            if (string.IsNullOrWhiteSpace(fileName)) fileName = "file";
+            foreach (char c in System.IO.Path.GetInvalidFileNameChars()) fileName = fileName.Replace(c, '_');
+            string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "PeekScopeOpen", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            string dest = System.IO.Path.Combine(tempDir, fileName);
+            await ArchiveEntryExtractor.ExtractEntryAsync(archivePath, entryKey, dest, 0, CancellationToken.None);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = dest,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("OpenArchiveEntry", ex);
+            Dispatcher.Invoke(() => ShowError(Localization.Get("InfoArchive"), ex.Message));
+        }
+    }
+
     public ArchiveItemRef? GetArchiveItemUnderCursor()
     {
         if (!_isArchiveContent) return null;
@@ -2337,6 +2584,8 @@ public partial class PreviewWindow : Window
                 IsDirectory = false,
                 Size = f.Size,
                 SizeText = FormatFileSize(f.Size),
+                ArchivePath = archivePath,
+                ArchiveEntryKey = string.IsNullOrEmpty(prefix) ? f.Name : prefix + "/" + f.Name,
                 Icon = ShellIcons.GetIcon(f.Name, false)
             });
         }

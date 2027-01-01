@@ -20,5 +20,8 @@ public sealed class FolderEntry
     public long Size { get; init; }
     public string DisplayName { get; init; } = "";
     public string SizeText { get; init; } = "";
+    public string ModifiedText { get; init; } = "";
+    public string? ArchivePath { get; init; }
+    public string? ArchiveEntryKey { get; init; }
     public ImageSource? Icon { get; init; }
 }

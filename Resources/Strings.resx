@@ -53,6 +53,8 @@
   <data name="PinAlwaysOnTop" xml:space="preserve"><value>Закреплённое окно всегда поверх всех окон</value></data>
   <data name="Reset" xml:space="preserve"><value>Сбросить</value></data>
   <data name="UnpinTooltip" xml:space="preserve"><value>Открепить</value></data>
+  <data name="FolderBack" xml:space="preserve"><value>Назад</value></data>
+  <data name="FolderUp" xml:space="preserve"><value>Вверх</value></data>
   <data name="TabAbout" xml:space="preserve"><value>О программе</value></data>
   <data name="Close" xml:space="preserve"><value>Закрыть</value></data>
   <data name="Save" xml:space="preserve"><value>Сохранить</value></data>
@@ -83,6 +85,8 @@
   <data name="Fonts" xml:space="preserve"><value>Шрифты:</value></data>
   <data name="Documents" xml:space="preserve"><value>Документы:</value></data>
   <data name="UseOfficeForDocuments" xml:space="preserve"><value>Использовать Office/LibreOffice для документов (если установлены)</value></data>
+  <data name="EnableMarkdownRendering" xml:space="preserve"><value>Рендерить Markdown</value></data>
+  <data name="EnableSyntaxHighlighting" xml:space="preserve"><value>Подсветка синтаксиса</value></data>
   <data name="MaxFileSize" xml:space="preserve"><value>Максимальный размер файла (МБ, 0 = без ограничений)</value></data>
   <data name="MaxArchivePreviewSize" xml:space="preserve"><value>Максимальный размер файла из архива (МБ, 0 = без ограничений)</value></data>
   <data name="ArchiveFolderPreview" xml:space="preserve"><value>Показывать предпросмотр папок внутри архивов при наведении</value></data>
@@ -142,6 +146,9 @@
     <data name="SizeGb" xml:space="preserve"><value>ГБ</value></data>
     <data name="SizeTb" xml:space="preserve"><value>ТБ</value></data>
     <data name="TraySettings" xml:space="preserve"><value>Настройки...</value></data>
+  <data name="TrayPause" xml:space="preserve"><value>Приостановить предпросмотр</value></data>
+  <data name="TrayResume" xml:space="preserve"><value>Возобновить предпросмотр</value></data>
+  <data name="TrayPaused" xml:space="preserve"><value>предпросмотр приостановлен</value></data>
     <data name="TrayExit" xml:space="preserve"><value>Выход</value></data>
     <data name="TrayTooltip" xml:space="preserve"><value>PeekScope - Предпросмотр файлов</value></data>
 

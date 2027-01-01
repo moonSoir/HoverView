@@ -38,6 +38,8 @@ public static class Localization
     public static string PinAlwaysOnTop => Get("PinAlwaysOnTop");
     public static string Reset => Get("Reset");
     public static string UnpinTooltip => Get("UnpinTooltip");
+    public static string FolderBack => Get("FolderBack");
+    public static string FolderUp => Get("FolderUp");
     public static string TabAbout => Get("TabAbout");
     public static string Close => Get("Close");
     public static string Save => Get("Save");
@@ -67,6 +69,8 @@ public static class Localization
     public static string Fonts => Get("Fonts");
     public static string Documents => Get("Documents");
     public static string UseOfficeForDocuments => Get("UseOfficeForDocuments");
+    public static string EnableMarkdownRendering => Get("EnableMarkdownRendering");
+    public static string EnableSyntaxHighlighting => Get("EnableSyntaxHighlighting");
     public static string MaxFileSize => Get("MaxFileSize");
     public static string MaxArchivePreviewSize => Get("MaxArchivePreviewSize");
     public static string ArchiveFolderPreview => Get("ArchiveFolderPreview");

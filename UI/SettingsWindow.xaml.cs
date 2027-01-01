@@ -72,6 +72,8 @@ public partial class SettingsWindow : Window
         TxtFontFormats.Text = string.Join(", ", s.FontFormats);
         TxtDocumentFormats.Text = string.Join(", ", s.DocumentFormats);
         ChkUseOfficeForDocuments.IsChecked = s.UseOfficeForDocuments;
+        ChkEnableMarkdownRendering.IsChecked = s.EnableMarkdownRendering;
+        ChkEnableSyntaxHighlighting.IsChecked = s.EnableSyntaxHighlighting;
 
         TxtMaxSize.Text = s.MaxFileSizeMb.ToString();
         TxtArchivePreviewMaxSize.Text = s.ArchivePreviewMaxSizeMb.ToString();
@@ -270,6 +272,8 @@ public partial class SettingsWindow : Window
         s.FontFormats = ParseFormats(TxtFontFormats.Text);
         s.DocumentFormats = ParseFormats(TxtDocumentFormats.Text);
         s.UseOfficeForDocuments = ChkUseOfficeForDocuments.IsChecked ?? false;
+        s.EnableMarkdownRendering = ChkEnableMarkdownRendering.IsChecked ?? true;
+        s.EnableSyntaxHighlighting = ChkEnableSyntaxHighlighting.IsChecked ?? true;
 
         SettingsManager.Save();
         AutoStartManager.Apply(s.AutoStart);

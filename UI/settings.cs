@@ -70,7 +70,10 @@ public class AppSettings
     public List<string> TextFormats { get; set; } = new() 
     { 
         ".txt", ".log", ".json", ".xml", ".csv", ".md", ".markdown", ".ini", ".config", 
-        ".cs", ".cpp", ".h", ".py", ".pyw", ".rpy", ".js", ".html", ".htm", ".xhtml", ".css" 
+        ".cs", ".cpp", ".h", ".py", ".pyw", ".rpy", ".js", ".html", ".htm", ".xhtml", ".css",
+        ".ts", ".tsx", ".go", ".rs", ".rb", ".sh", ".bash", ".kt", ".kts", ".swift", ".lua",
+        ".yaml", ".yml", ".toml", ".dockerfile", ".scala", ".dart", ".pl", ".pm", ".hs",
+        ".groovy", ".bat", ".cmd", ".vue", ".svelte"
     };
     public List<string> DocumentFormats { get; set; } = new()
     {
@@ -80,6 +83,8 @@ public class AppSettings
 #endif
     };
     public bool UseOfficeForDocuments { get; set; } = false;
+    public bool EnableMarkdownRendering { get; set; } = true;
+    public bool EnableSyntaxHighlighting { get; set; } = true;
     public List<string> ArchiveFormats { get; set; } = new() 
     { 
         ".zip", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz" 
@@ -102,7 +107,7 @@ public class AppSettings
     /// <summary>Версия схемы настроек — используется для мягкой миграции новых форматов по умолчанию.</summary>
     public int SchemaVersion { get; set; } = 0;
     
-    private string _version = "1.5.0";
+    private string _version = "1.6.0";
     public string Version 
     { 
         get => _version;
@@ -111,7 +116,7 @@ public class AppSettings
             if (Regex.IsMatch(value, @"^\d+\.\d+\.\d+$"))
                 _version = value;
             else
-                _version = "1.5.0";
+                _version = "1.6.0";
         }
     }
 }
@@ -178,7 +183,7 @@ public static class SettingsManager
         if (!Enum.IsDefined(typeof(FullScreenCheckMode), s.FullScreenMode)) s.FullScreenMode = defaults.FullScreenMode;
 
         // Мягкая миграция: добавляем новые форматы по умолчанию, не удаляя пользовательские.
-        const int currentSchemaVersion = 2;
+        const int currentSchemaVersion = 3;
         if (s.SchemaVersion < currentSchemaVersion)
         {
             MergeLists(s.ImageFormats, defaults.ImageFormats);

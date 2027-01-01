@@ -44,9 +44,26 @@ public static class CodeHighlighting
         [".sql"] = "TSQL",
     };
 
+    private static readonly Dictionary<string, string> ExtraSyntax = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".ts"] = "TypeScript", [".tsx"] = "TypeScript",
+        [".go"] = "Go", [".rs"] = "Rust", [".rb"] = "Ruby",
+        [".sh"] = "Bash", [".bash"] = "Bash", [".zsh"] = "Bash",
+        [".kt"] = "Kotlin", [".kts"] = "Kotlin", [".swift"] = "Swift", [".lua"] = "Lua",
+        [".yaml"] = "YAML", [".yml"] = "YAML", [".toml"] = "TOML",
+        [".dockerfile"] = "Dockerfile",
+        [".scala"] = "Scala", [".dart"] = "Dart", [".pl"] = "Perl", [".pm"] = "Perl",
+        [".hs"] = "Haskell", [".groovy"] = "Groovy", [".gradle"] = "Groovy",
+        [".bat"] = "Batch", [".cmd"] = "Batch",
+        [".vue"] = "HTML", [".svelte"] = "HTML"
+    };
+
     public static bool TryGetSyntaxName(string extension, out string syntaxName)
     {
-        return ExtensionToSyntax.TryGetValue(extension, out syntaxName!);
+        if (ExtensionToSyntax.TryGetValue(extension, out syntaxName!)) return true;
+        if (ExtraSyntax.TryGetValue(extension, out syntaxName!)) return true;
+        syntaxName = "";
+        return false;
     }
 
     public static bool IsRenPy(string extension) =>
@@ -54,8 +71,12 @@ public static class CodeHighlighting
 
     public static IHighlightingDefinition? GetDefinition(string extension)
     {
-        if (!ExtensionToSyntax.TryGetValue(extension, out var name)) return null;
-        return HighlightingManager.Instance.GetDefinition(name);
+        string name;
+        if (ExtensionToSyntax.TryGetValue(extension, out var builtInName))
+            name = builtInName;
+        else if (!ExtraSyntax.TryGetValue(extension, out name!))
+            return null;
+        return HighlightingManager.Instance.GetDefinition(name) ?? MoreHighlighting.GetDefinition(name);
     }
 }
 

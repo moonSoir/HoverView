@@ -81,6 +81,7 @@ public partial class App : System.Windows.Application
 
     // Флаг для отслеживания нахождения курсора над окном предпросмотра (для текста и архивов)
     private bool _wasCursorInsidePreview = false;
+    private bool _isPaused = false;
 
     // Win32
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
@@ -198,9 +199,20 @@ public partial class App : System.Windows.Application
     {
         if (_notifyIcon == null) return;
 
-        _notifyIcon.Text = Localization.Get("TrayTooltip");
+        _notifyIcon.Text = _isPaused
+            ? Localization.Get("TrayTooltip") + " — " + Localization.Get("TrayPaused")
+            : Localization.Get("TrayTooltip");
 
         var contextMenu = new ContextMenuStrip();
+
+        var pauseItem = new ToolStripMenuItem(_isPaused ? Localization.Get("TrayResume") : Localization.Get("TrayPause"))
+        {
+            Checked = _isPaused
+        };
+        pauseItem.Click += OnPauseClicked;
+        contextMenu.Items.Add(pauseItem);
+
+        contextMenu.Items.Add(new ToolStripSeparator());
 
         var settingsItem = new ToolStripMenuItem(Localization.Get("TraySettings"));
         settingsItem.Click += OnSettingsClicked;
@@ -738,6 +750,13 @@ public partial class App : System.Windows.Application
         _lastResolvedPath = null;
     }
 
+    private void OnPauseClicked(object? sender, EventArgs e)
+    {
+        _isPaused = !_isPaused;
+        if (_isPaused) ResetPreviewState();
+        RefreshTrayMenu();
+    }
+
     private void OnSettingsClicked(object? sender, EventArgs e)
     {
         ResetPreviewState();
@@ -849,6 +868,7 @@ public partial class App : System.Windows.Application
         catch (Exception ex)
         {
             Debug.WriteLine($"[App] Tick error: {ex}");
+            AppLog.Error("App.OnTick", ex);
         }
         finally
         {
@@ -869,6 +889,13 @@ public partial class App : System.Windows.Application
         }
 
         UpdatePinnedWindowsTopmost();
+
+        if (_isPaused)
+        {
+            if (_currentShownFilePath != null) ResetPreviewState();
+            _timer!.Interval = TimeSpan.FromMilliseconds(VerySlowInterval);
+            return;
+        }
 
         var (interval, isExplorerForeground) = DetermineAdaptiveInterval(pos, mouseMoved, now);
 

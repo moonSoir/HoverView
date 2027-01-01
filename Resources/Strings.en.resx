@@ -53,6 +53,8 @@
   <data name="PinAlwaysOnTop" xml:space="preserve"><value>Pinned window always on top</value></data>
   <data name="Reset" xml:space="preserve"><value>Reset</value></data>
   <data name="UnpinTooltip" xml:space="preserve"><value>Unpin</value></data>
+  <data name="FolderBack" xml:space="preserve"><value>Back</value></data>
+  <data name="FolderUp" xml:space="preserve"><value>Up</value></data>
   <data name="TabAbout" xml:space="preserve"><value>About</value></data>
   <data name="Close" xml:space="preserve"><value>Close</value></data>
   <data name="Save" xml:space="preserve"><value>Save</value></data>
@@ -83,6 +85,8 @@
   <data name="Fonts" xml:space="preserve"><value>Fonts:</value></data>
   <data name="Documents" xml:space="preserve"><value>Documents:</value></data>
   <data name="UseOfficeForDocuments" xml:space="preserve"><value>Use Office/LibreOffice for documents (if installed)</value></data>
+  <data name="EnableMarkdownRendering" xml:space="preserve"><value>Render Markdown</value></data>
+  <data name="EnableSyntaxHighlighting" xml:space="preserve"><value>Syntax highlighting</value></data>
   <data name="MaxFileSize" xml:space="preserve"><value>Max file size (MB, 0 = unlimited)</value></data>
   <data name="MaxArchivePreviewSize" xml:space="preserve"><value>Max file size from archive (MB, 0 = unlimited)</value></data>
   <data name="ArchiveFolderPreview" xml:space="preserve"><value>Preview folders inside archives on hover</value></data>
@@ -142,6 +146,9 @@
     <data name="SizeGb" xml:space="preserve"><value>GB</value></data>
     <data name="SizeTb" xml:space="preserve"><value>TB</value></data>
     <data name="TraySettings" xml:space="preserve"><value>Settings...</value></data>
+  <data name="TrayPause" xml:space="preserve"><value>Pause preview</value></data>
+  <data name="TrayResume" xml:space="preserve"><value>Resume preview</value></data>
+  <data name="TrayPaused" xml:space="preserve"><value>preview paused</value></data>
     <data name="TrayExit" xml:space="preserve"><value>Exit</value></data>
     <data name="TrayTooltip" xml:space="preserve"><value>PeekScope - File Preview</value></data>
 
