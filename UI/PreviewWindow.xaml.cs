@@ -51,7 +51,15 @@ public partial class PreviewWindow : Window
     {
         InitializeComponent();
         // Создаём HWND заранее, чтобы позиционирование в физических пикселях работало с первого показа.
-        new WindowInteropHelper(this).EnsureHandle();
+        var hwnd = new WindowInteropHelper(this).EnsureHandle();
+
+        // Известная проблема WPF MediaElement: на вторичном мониторе видео может
+        // «замирать» на несколько секунд (чёрный кадр, а позиция продолжает идти).
+        // Программный режим отрисовки окна предпросмотра устраняет это.
+        var source = HwndSource.FromHwnd(hwnd);
+        if (source?.CompositionTarget != null)
+            source.CompositionTarget.RenderMode = RenderMode.SoftwareOnly;
+
         PreviewVideo.MediaEnded += OnAudioMediaEnded;
         PreviewVideo.MediaFailed += OnMediaFailed;
         PreviewVideo.MediaOpened += OnMediaOpened;
@@ -398,8 +406,12 @@ public partial class PreviewWindow : Window
             var fi = new FileInfo(path);
             FileInfoText.Text = $"{Localization.Get("InfoVideo")} {Localization.Get("InfoLoading")} | {Localization.Get("InfoWeight")} {FormatFileSize(fi.Length)}";
 
-            // Запускаем воспроизведение только после MediaOpened — см. OnMediaOpened.
+            // При LoadedBehavior=Manual медиа не открывается без вызова Play().
+            // Запускаем и сразу ставим на паузу, чтобы дождаться MediaOpened,
+            // подогнать окно до начала воспроизведения и только потом играть.
             _playWhenOpened = true;
+            PreviewVideo.Play();
+            PreviewVideo.Pause();
             return true;
         }
         catch (Exception ex)
@@ -425,7 +437,7 @@ public partial class PreviewWindow : Window
             var fi = new FileInfo(path);
             FileInfoText.Text = $"{Localization.Get("InfoAudio")} {Localization.Get("InfoLoading")} | {Localization.Get("InfoWeight")} {FormatFileSize(fi.Length)}";
 
-            _playWhenOpened = true;
+            PreviewVideo.Play();
             _isAudioPlaying = true;
             UpdateAudioButton();
             return true;
@@ -673,8 +685,10 @@ public partial class PreviewWindow : Window
     {
         if (PreviewVideo.Visibility == Visibility.Visible && !string.IsNullOrEmpty(_currentVideoPath))
         {
-            // Сначала подгоняем окно и позицию, и только потом запускаем Play —
-            // изменение геометрии окна во время воспроизведения вызывает подвисания видео.
+            // Подгоняем размер окна до запуска Play. Позицию окна здесь НЕ меняем:
+            // любой SetWindowPos/перемещение после MediaOpened (даже до Play) вызывает
+            // «замирание» видео на несколько секунд. Уменьшение размера с тем же
+            // левым верхним углом не выводит окно за пределы экрана.
             try
             {
                 if (PreviewVideo.NaturalVideoWidth > 0 && PreviewVideo.NaturalVideoHeight > 0 &&
@@ -684,9 +698,6 @@ public partial class PreviewWindow : Window
                         AdjustWindowToContent(PreviewVideo.NaturalVideoWidth, PreviewVideo.NaturalVideoHeight);
                     else
                         AdjustWindowToContentWithMinimalFrame(PreviewVideo.NaturalVideoWidth, PreviewVideo.NaturalVideoHeight);
-
-                    var pos = System.Windows.Forms.Control.MousePosition;
-                    CalculatePosition(pos.X, pos.Y);
                 }
             }
             catch { }
@@ -721,12 +732,6 @@ public partial class PreviewWindow : Window
                 }
             }
             catch { }
-
-            if (_playWhenOpened)
-            {
-                _playWhenOpened = false;
-                PreviewVideo.Play();
-            }
         }
     }
 
