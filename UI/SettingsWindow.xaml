@@ -70,7 +70,10 @@
                         <TextBox x:Name="TxtTextFormats" Margin="0,0,0,15"/>
 
                         <TextBlock Text="{x:Static loc:Localization.Archives}" Margin="0,0,0,5"/>
-                        <TextBox x:Name="TxtArchiveFormats" Margin="0,0,0,20"/>
+                        <TextBox x:Name="TxtArchiveFormats" Margin="0,0,0,15"/>
+
+                        <TextBlock Text="{x:Static loc:Localization.Fonts}" Margin="0,0,0,5"/>
+                        <TextBox x:Name="TxtFontFormats" Margin="0,0,0,20"/>
 
                         <TextBlock Text="{x:Static loc:Localization.MaxFileSize}" FontWeight="Bold" Margin="0,0,0,10"/>
                         <TextBox x:Name="TxtMaxSize" Width="100" HorizontalAlignment="Left" TextAlignment="Center" Margin="0,0,0,15"/>
@@ -100,14 +103,26 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <Slider x:Name="SldAudioVolume" Minimum="0" Maximum="100" 
-                                TickFrequency="10" IsSnapToTickEnabled="True" 
+                        <Slider x:Name="SldAudioVolume" Minimum="0" Maximum="100"
+                                TickFrequency="1" SmallChange="1" LargeChange="10"
+                                IsSnapToTickEnabled="True"
                                 VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" x:Name="LblAudioVolume" Text="50%" 
                                    VerticalAlignment="Center" Width="50" TextAlignment="Right"/>
                     </Grid>
-                    <TextBlock Text="{x:Static loc:Localization.VideoNoSound}" 
-                               Foreground="Gray" FontSize="11" Margin="0,10,0,0"/>
+                    <TextBlock Text="{x:Static loc:Localization.VideoVolume}" Margin="0,15,0,5"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Slider x:Name="SldVideoVolume" Minimum="0" Maximum="100"
+                                TickFrequency="1" SmallChange="1" LargeChange="10"
+                                IsSnapToTickEnabled="True"
+                                VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" x:Name="LblVideoVolume" Text="50%"
+                                   VerticalAlignment="Center" Width="50" TextAlignment="Right"/>
+                    </Grid>
                 </StackPanel>
             </TabItem>
 

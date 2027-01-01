@@ -74,6 +74,7 @@
   <data name="Audio" xml:space="preserve"><value>Audio:</value></data>
   <data name="Text" xml:space="preserve"><value>Text/Code:</value></data>
   <data name="Archives" xml:space="preserve"><value>Archives:</value></data>
+  <data name="Fonts" xml:space="preserve"><value>Fonts:</value></data>
   <data name="MaxFileSize" xml:space="preserve"><value>Max file size (MB, 0 = unlimited)</value></data>
   <data name="MaxArchiveEntries" xml:space="preserve"><value>Max archive entries (0 = unlimited)</value></data>
   <data name="MaxTextLines" xml:space="preserve"><value>Max text lines (0 = unlimited)</value></data>
@@ -82,7 +83,8 @@
 
   <data name="AudioSettings" xml:space="preserve"><value>Audio playback settings</value></data>
   <data name="Volume" xml:space="preserve"><value>Audio volume:</value></data>
-  <data name="VideoNoSound" xml:space="preserve"><value>Video is always played without sound.</value></data>
+  <data name="VideoVolume" xml:space="preserve"><value>Video volume:</value></data>
+  <data name="VideoNoSound" xml:space="preserve"><value>Video is played with sound.</value></data>
 
   <data name="Startup" xml:space="preserve"><value>Application startup</value></data>
   <data name="AutoStart" xml:space="preserve"><value>Run at Windows startup</value></data>
@@ -99,6 +101,7 @@
     <data name="InfoVideo" xml:space="preserve"><value>Video:</value></data>
     <data name="InfoAudio" xml:space="preserve"><value>Audio:</value></data>
     <data name="InfoText" xml:space="preserve"><value>Text:</value></data>
+    <data name="InfoFont" xml:space="preserve"><value>Font:</value></data>
     <data name="InfoArchive" xml:space="preserve"><value>Archive:</value></data>
     <data name="InfoWeight" xml:space="preserve"><value>Size:</value></data>
     <data name="InfoDuration" xml:space="preserve"><value>Duration:</value></data>

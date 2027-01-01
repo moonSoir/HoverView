@@ -75,6 +75,12 @@ public class AppSettings
 
     public int MaxFileSizeMb { get; set; } = 100;
     public int AudioVolume { get; set; } = 50;
+    public int VideoVolume { get; set; } = 50;
+
+    public List<string> FontFormats { get; set; } = new()
+    {
+        ".ttf", ".otf", ".ttc", ".otc"
+    };
 
     public string Author { get; set; } = "zes";
     public string GitHubUrl { get; set; } = "https://github.com/moonSoir/HoverView";
@@ -82,7 +88,7 @@ public class AppSettings
     /// <summary>Версия схемы настроек — используется для мягкой миграции новых форматов по умолчанию.</summary>
     public int SchemaVersion { get; set; } = 0;
     
-    private string _version = "1.2.0";
+    private string _version = "1.2.1";
     public string Version 
     { 
         get => _version;
@@ -91,7 +97,7 @@ public class AppSettings
             if (Regex.IsMatch(value, @"^\d+\.\d+\.\d+$"))
                 _version = value;
             else
-                _version = "1.2.0";
+                _version = "1.2.1";
         }
     }
 }
@@ -135,6 +141,7 @@ public static class SettingsManager
         s.AudioFormats = NormalizeList(s.AudioFormats, defaults.AudioFormats);
         s.TextFormats = NormalizeList(s.TextFormats, defaults.TextFormats);
         s.ArchiveFormats = NormalizeList(s.ArchiveFormats, defaults.ArchiveFormats);
+        s.FontFormats = NormalizeList(s.FontFormats, defaults.FontFormats);
 
         if (string.IsNullOrWhiteSpace(s.Language)) s.Language = defaults.Language;
         if (string.IsNullOrWhiteSpace(s.Author)) s.Author = defaults.Author;
@@ -150,6 +157,7 @@ public static class SettingsManager
         if (s.MaxCacheSize < 1) s.MaxCacheSize = defaults.MaxCacheSize;
         if (s.MaxCacheSizeMb < 1) s.MaxCacheSizeMb = defaults.MaxCacheSizeMb;
         if (s.AudioVolume < 0 || s.AudioVolume > 100) s.AudioVolume = defaults.AudioVolume;
+        if (s.VideoVolume < 0 || s.VideoVolume > 100) s.VideoVolume = defaults.VideoVolume;
         if (!Enum.IsDefined(typeof(FullScreenCheckMode), s.FullScreenMode)) s.FullScreenMode = defaults.FullScreenMode;
 
         // Мягкая миграция: добавляем новые форматы по умолчанию, не удаляя пользовательские.
@@ -161,6 +169,7 @@ public static class SettingsManager
             MergeLists(s.AudioFormats, defaults.AudioFormats);
             MergeLists(s.TextFormats, defaults.TextFormats);
             MergeLists(s.ArchiveFormats, defaults.ArchiveFormats);
+            MergeLists(s.FontFormats, defaults.FontFormats);
             s.SchemaVersion = currentSchemaVersion;
         }
 

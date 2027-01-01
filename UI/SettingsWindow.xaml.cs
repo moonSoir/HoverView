@@ -34,6 +34,11 @@ public partial class SettingsWindow : Window
         {
             LblAudioVolume.Text = $"{(int)SldAudioVolume.Value}%";
         };
+
+        SldVideoVolume.ValueChanged += (s, e) =>
+        {
+            LblVideoVolume.Text = $"{(int)SldVideoVolume.Value}%";
+        };
     }
 
     private void LoadSettingsToUI()
@@ -62,6 +67,7 @@ public partial class SettingsWindow : Window
         TxtAudioFormats.Text = string.Join(", ", s.AudioFormats);
         TxtTextFormats.Text = string.Join(", ", s.TextFormats);
         TxtArchiveFormats.Text = string.Join(", ", s.ArchiveFormats);
+        TxtFontFormats.Text = string.Join(", ", s.FontFormats);
 
         TxtMaxSize.Text = s.MaxFileSizeMb.ToString();
         TxtMaxArchiveEntries.Text = s.MaxArchiveEntries.ToString();
@@ -71,6 +77,9 @@ public partial class SettingsWindow : Window
 
         SldAudioVolume.Value = s.AudioVolume;
         LblAudioVolume.Text = $"{s.AudioVolume}%";
+
+        SldVideoVolume.Value = s.VideoVolume;
+        LblVideoVolume.Text = $"{s.VideoVolume}%";
 
         foreach (ComboBoxItem item in CmbLanguage.Items)
         {
@@ -172,6 +181,7 @@ public partial class SettingsWindow : Window
         s.MaxCacheSize = maxCache;
         s.MaxCacheSizeMb = maxCacheMb;
         s.AudioVolume = (int)SldAudioVolume.Value;
+        s.VideoVolume = (int)SldVideoVolume.Value;
 
         if (CmbLanguage.SelectedItem is ComboBoxItem langItem)
         {
@@ -183,6 +193,7 @@ public partial class SettingsWindow : Window
         s.AudioFormats = ParseFormats(TxtAudioFormats.Text);
         s.TextFormats = ParseFormats(TxtTextFormats.Text);
         s.ArchiveFormats = ParseFormats(TxtArchiveFormats.Text);
+        s.FontFormats = ParseFormats(TxtFontFormats.Text);
 
         SettingsManager.Save();
         AutoStartManager.Apply(s.AutoStart);

@@ -62,6 +62,14 @@
                                       VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled"/>
 
+            <!-- Предпросмотр шрифтов -->
+            <ScrollViewer x:Name="FontScroll" Visibility="Collapsed"
+                          Background="#FF1E1E1E"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="FontStack" Margin="12"/>
+            </ScrollViewer>
+
             <!-- Дерево для архивов -->
             <TreeView x:Name="ArchiveTree" Visibility="Collapsed" Background="#FF1E1E1E" 
                       Foreground="#FFD4D4D4" BorderThickness="0" Padding="5">

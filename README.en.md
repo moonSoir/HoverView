@@ -14,10 +14,11 @@
 ## ✨ Features
 
 - **Images**: JPG, PNG, BMP, GIF (with animation support), TIFF, ICO. The extended build also supports WebP, AVIF, HEIC/HEIF, SVG, PSD, TGA, JXL, etc. (via Magick.NET).
-- **Video**: MP4, AVI, MKV, MOV, WMV (played without sound). The extended build also supports WebM, FLV, M4V, MPG/MPEG, TS/M2TS, OGV, 3GP, VOB, etc. (via LibVLC).
+- **Video**: MP4, AVI, MKV, MOV, WMV (with volume control). The extended build also supports WebM, FLV, M4V, MPG/MPEG, TS/M2TS, OGV, 3GP, VOB, etc. (via LibVLC).
 - **Audio**: MP3, WAV, FLAC, AAC, OGG, M4A, WMA (with volume control and bitrate display). The extended build also supports OPUS, APE, ALAC, MKA, AIFF, AMR, MID, etc. (via LibVLC).
 - **Text & Code**: TXT, LOG, JSON, XML, CSV, INI, CONFIG, and source code with syntax highlighting (Python, Ren'Py, HTML, CSS, JS, JSON, C#, C++, Java, PHP, PowerShell, XML, SQL, etc.).
 - **Markdown**: `.md`/`.markdown` files are rendered (headings, lists, tables, quotes, code blocks, links, local images).
+- **Fonts**: preview for TTF, OTF, TTC, OTC — family name, style, sample text at multiple sizes.
 - **Archives**: ZIP, 7Z, RAR, TAR, GZ, BZ2, XZ — displayed as a tree of folders and files.
 - **File Info**: the bottom panel shows resolution, size, duration, and bitrate (for audio), and the number of files in an archive.
 - **Smart Positioning**: the window automatically fits within the monitor boundaries (multi-monitor and DPI aware).

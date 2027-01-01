@@ -127,6 +127,7 @@ public partial class App : System.Windows.Application
         foreach (var ext in SettingsManager.Current.AudioFormats) _supportedExtensions.Add(ext);
         foreach (var ext in SettingsManager.Current.TextFormats) _supportedExtensions.Add(ext);
         foreach (var ext in SettingsManager.Current.ArchiveFormats) _supportedExtensions.Add(ext);
+        foreach (var ext in SettingsManager.Current.FontFormats) _supportedExtensions.Add(ext);
 
         // Сбрасываем кэш проверки папок, т.к. набор расширений мог измениться
         _lastCheckedFolder = null;

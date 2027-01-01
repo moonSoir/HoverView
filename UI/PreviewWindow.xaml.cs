@@ -57,6 +57,7 @@ public partial class PreviewWindow : Window
     private int _vlcVideoHeight;
     private bool _vlcEnded;
     private string? _vlcInitError;
+    private DispatcherTimer? _vlcVolumeTimer;
 #endif
 
     public string? CurrentFilePath { get; private set; }
@@ -141,6 +142,11 @@ public partial class PreviewWindow : Window
             _ = LoadImageAsync(filePath, token);
             success = true;
         }
+        else if (settings.FontFormats.Contains(ext))
+        {
+            _ = ShowFontPreviewAsync(filePath, token);
+            success = true;
+        }
         else if (settings.VideoFormats.Contains(ext))
             success = TryShowVideo(filePath);
         else if (settings.AudioFormats.Contains(ext))
@@ -205,6 +211,7 @@ public partial class PreviewWindow : Window
 #if EXTENDED
         _vlcPlayPending = false;
         _vlcEnded = false;
+        _vlcVolumeTimer?.Stop();
         try { _vlcPlayer?.Stop(); } catch { }
         _vlcMedia?.Dispose();
         _vlcMedia = null;
@@ -233,6 +240,9 @@ public partial class PreviewWindow : Window
         MarkdownViewer.Visibility = Visibility.Collapsed;
         MarkdownViewer.Document = null;
 
+        FontScroll.Visibility = Visibility.Collapsed;
+        FontStack.Children.Clear();
+
         ArchiveTree.Items.Clear();
         ArchiveTree.Visibility = Visibility.Collapsed;
 
@@ -251,6 +261,7 @@ public partial class PreviewWindow : Window
 
 #if EXTENDED
         _vlcPlayPending = false;
+        _vlcVolumeTimer?.Stop();
         try { _vlcPlayer?.Stop(); } catch { }
         _vlcMedia?.Dispose();
         _vlcMedia = null;
@@ -268,6 +279,8 @@ public partial class PreviewWindow : Window
 
         CodeEditor.Visibility = Visibility.Collapsed;
         MarkdownViewer.Visibility = Visibility.Collapsed;
+        FontScroll.Visibility = Visibility.Collapsed;
+        FontStack.Children.Clear();
 
         AudioPanel.Visibility = Visibility.Collapsed;
         ArchiveTree.Items.Clear();
@@ -491,8 +504,9 @@ public partial class PreviewWindow : Window
         try
         {
             _currentVideoPath = path;
-            PreviewVideo.Volume = 0;
+            PreviewVideo.IsMuted = false;
             PreviewVideo.Source = new Uri(path, UriKind.Absolute);
+            PreviewVideo.Volume = SettingsManager.Current.VideoVolume / 100.0;
             PreviewVideo.Visibility = Visibility.Visible;
             
             var fi = new FileInfo(path);
@@ -588,6 +602,8 @@ public partial class PreviewWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _vlcVolumeTimer?.Stop();
+        _vlcVolumeTimer = null;
         try { _vlcPlayer?.Stop(); } catch { }
         _vlcMedia?.Dispose();
         _vlcMedia = null;
@@ -615,7 +631,7 @@ public partial class PreviewWindow : Window
         {
             _currentVideoPath = path;
             PrepareVlcMedia(path);
-            _vlcPlayer!.Mute = true;
+            ApplyVlcVolume();
             _vlcVideoWidth = 0;
             _vlcVideoHeight = 0;
             _vlcEnded = false;
@@ -625,6 +641,7 @@ public partial class PreviewWindow : Window
             var fi = new FileInfo(path);
             FileInfoText.Text = $"{Localization.Get("InfoVideo")} {Localization.Get("InfoLoading")} | {Localization.Get("InfoWeight")} {FormatFileSize(fi.Length)}";
 
+            StartVlcVolumeEnforcement();
             _vlcPlayPending = true;
             return true;
         }
@@ -641,8 +658,7 @@ public partial class PreviewWindow : Window
         {
             _currentAudioPath = path;
             PrepareVlcMedia(path);
-            _vlcPlayer!.Mute = false;
-            _vlcPlayer.Volume = Math.Clamp(SettingsManager.Current.AudioVolume, 0, 100);
+            ApplyVlcVolume();
             _vlcEnded = false;
             if (_vlcVideoView != null) _vlcVideoView.Visibility = Visibility.Collapsed;
 
@@ -654,6 +670,7 @@ public partial class PreviewWindow : Window
 
             _isAudioPlaying = true;
             UpdateAudioButton();
+            StartVlcVolumeEnforcement();
             _vlcPlayPending = true;
             return true;
         }
@@ -664,8 +681,52 @@ public partial class PreviewWindow : Window
         }
     }
 
+    private void StartVlcVolumeEnforcement()
+    {
+        if (_vlcVolumeTimer == null)
+        {
+            _vlcVolumeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+            _vlcVolumeTimer.Tick += (_, _) => ApplyVlcVolume(force: false);
+        }
+        _vlcVolumeTimer.Start();
+    }
+
+    private void ApplyVlcVolume(bool force = true)
+    {
+        if (_vlcPlayer == null) return;
+        try
+        {
+            int volume;
+            if (!string.IsNullOrEmpty(_currentVideoPath))
+                volume = SettingsManager.Current.VideoVolume;
+            else if (!string.IsNullOrEmpty(_currentAudioPath))
+                volume = SettingsManager.Current.AudioVolume;
+            else
+                return;
+
+            volume = Math.Clamp(volume, 0, 100);
+
+            // Пока аудиовыход не инициализирован, LibVLC игнорирует/сбрасывает громкость.
+            // Проверяем наличие аудиодорожки и применяем громкость после старта.
+            int audioTracks;
+            try { audioTracks = _vlcPlayer.AudioTrackCount; } catch { audioTracks = -1; }
+            if (audioTracks <= 0) return;
+
+            if (_vlcPlayer.Mute)
+                _vlcPlayer.Mute = false;
+
+            if (force || _vlcPlayer.Volume != volume)
+                _vlcPlayer.Volume = volume;
+        }
+        catch { }
+    }
+
     private void OnVlcPlaying()
     {
+        // LibVLC может сбросить громкость при инициализации аудиовыхода —
+        // применяем настройку после старта воспроизведения.
+        ApplyVlcVolume();
+
         if (!string.IsNullOrEmpty(_currentVideoPath))
         {
             _vlcEnded = false;
@@ -712,6 +773,7 @@ public partial class PreviewWindow : Window
 
     private void OnVlcLengthChanged(long lengthMs)
     {
+        ApplyVlcVolume();
         if (lengthMs <= 0) return;
         if (!string.IsNullOrEmpty(_currentVideoPath)) UpdateVlcVideoInfo();
         else if (!string.IsNullOrEmpty(_currentAudioPath)) UpdateVlcAudioInfo();
@@ -983,6 +1045,166 @@ public partial class PreviewWindow : Window
         }
     }
 
+    // --- Предпросмотр шрифтов ---
+    private sealed class FontPreviewInfo
+    {
+        public List<string> Families = new();
+        public string? Style;
+        public string? Weight;
+        public long FileSize;
+    }
+
+    private static FontPreviewInfo ExtractFontInfo(string path)
+    {
+        var info = new FontPreviewInfo();
+        try { info.FileSize = new FileInfo(path).Length; } catch { }
+
+        try
+        {
+            using var pfc = new System.Drawing.Text.PrivateFontCollection();
+            pfc.AddFontFile(path);
+            foreach (var fam in pfc.Families)
+            {
+                if (!string.IsNullOrWhiteSpace(fam.Name) && !info.Families.Contains(fam.Name))
+                    info.Families.Add(fam.Name);
+            }
+        }
+        catch { }
+
+        try
+        {
+            var glyph = new GlyphTypeface(new Uri(path));
+            if (info.Families.Count == 0)
+            {
+                foreach (var name in glyph.FamilyNames.Values)
+                {
+                    if (!string.IsNullOrWhiteSpace(name) && !info.Families.Contains(name))
+                        info.Families.Add(name);
+                }
+            }
+            info.Style = glyph.Style.ToString();
+            info.Weight = glyph.Weight.ToString();
+        }
+        catch { }
+
+        if (info.Families.Count == 0)
+            info.Families.Add(Path.GetFileNameWithoutExtension(path));
+
+        return info;
+    }
+
+    private static System.Windows.Media.FontFamily ResolveFontFamily(string path, string familyName)
+    {
+        try
+        {
+            string? dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                var baseUri = new Uri(dir + Path.DirectorySeparatorChar);
+                return new System.Windows.Media.FontFamily(baseUri, $"./#{familyName}");
+            }
+        }
+        catch { }
+
+        try { return new System.Windows.Media.FontFamily(familyName); }
+        catch { return new System.Windows.Media.FontFamily("Segoe UI"); }
+    }
+
+    private async Task ShowFontPreviewAsync(string path, CancellationToken token)
+    {
+        try
+        {
+            var info = await Task.Run(() => ExtractFontInfo(path), token);
+            if (token.IsCancellationRequested) return;
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (token.IsCancellationRequested) return;
+
+                PreviewImage.Visibility = Visibility.Collapsed;
+                PreviewVideo.Visibility = Visibility.Collapsed;
+#if EXTENDED
+                if (_vlcVideoView != null) _vlcVideoView.Visibility = Visibility.Collapsed;
+#endif
+                AudioPanel.Visibility = Visibility.Collapsed;
+                TextScroll.Visibility = Visibility.Collapsed;
+                CodeEditor.Visibility = Visibility.Collapsed;
+                MarkdownViewer.Visibility = Visibility.Collapsed;
+                ArchiveTree.Visibility = Visibility.Collapsed;
+
+                FontStack.Children.Clear();
+                var textBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD4, 0xD4, 0xD4));
+                var mutedBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x90, 0x90, 0x90));
+
+                string primaryName = info.Families.Count > 0 ? info.Families[0] : Path.GetFileNameWithoutExtension(path);
+                var wpfFamily = ResolveFontFamily(path, primaryName);
+
+                var title = new TextBlock
+                {
+                    Text = string.Join(", ", info.Families),
+                    Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE8, 0xE8, 0xE8)),
+                    FontSize = 16,
+                    FontWeight = FontWeights.Bold,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 0, 0, 4)
+                };
+                FontStack.Children.Add(title);
+
+                var metaParts = new List<string>();
+                if (!string.IsNullOrEmpty(info.Style) && !string.Equals(info.Style, "Normal", StringComparison.OrdinalIgnoreCase))
+                    metaParts.Add(info.Style);
+                if (!string.IsNullOrEmpty(info.Weight) && !string.Equals(info.Weight, "Normal", StringComparison.OrdinalIgnoreCase))
+                    metaParts.Add(info.Weight);
+                metaParts.Add(FormatFileSize(info.FileSize));
+                var meta = new TextBlock
+                {
+                    Text = string.Join(" | ", metaParts),
+                    Foreground = mutedBrush,
+                    FontSize = 11,
+                    Margin = new Thickness(0, 0, 0, 12)
+                };
+                FontStack.Children.Add(meta);
+
+                string sample = SettingsManager.Current.Language == "ru"
+                    ? "Съешь ещё этих мягких французских булок, да выпей же чаю. 0123456789"
+                    : "The quick brown fox jumps over the lazy dog. 0123456789";
+
+                foreach (double fontSize in new[] { 28.0, 20.0, 16.0, 12.0 })
+                {
+                    var sampleBlock = new TextBlock
+                    {
+                        Text = sample,
+                        FontFamily = wpfFamily,
+                        FontSize = fontSize,
+                        Foreground = textBrush,
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 0, 0, 12)
+                    };
+                    FontStack.Children.Add(sampleBlock);
+                }
+
+                var glyphBlock = new TextBlock
+                {
+                    Text = "ABCDEFGHIJKLMNOPQRSTUVWXYZ\nabcdefghijklmnopqrstuvwxyz\n1234567890 !@#$%^&*()[]{}<>?/\\|+-=_",
+                    FontFamily = wpfFamily,
+                    FontSize = 16,
+                    Foreground = textBrush,
+                    TextWrapping = TextWrapping.Wrap
+                };
+                FontStack.Children.Add(glyphBlock);
+
+                FontScroll.Visibility = Visibility.Visible;
+                FontScroll.ScrollToHome();
+                FileInfoText.Text = $"{Localization.Get("InfoFont")} {primaryName} | {Localization.Get("InfoWeight")} {FormatFileSize(info.FileSize)}";
+            });
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            ShowErrorDeferred(Localization.Get("InfoFont"), ex.Message, token);
+        }
+    }
+
     // --- Архив (дерево) ---
     private sealed class ArchiveNode
     {
@@ -1193,6 +1415,8 @@ public partial class PreviewWindow : Window
             if (_playWhenOpened)
             {
                 _playWhenOpened = false;
+                PreviewVideo.IsMuted = false;
+                PreviewVideo.Volume = SettingsManager.Current.VideoVolume / 100.0;
                 PreviewVideo.Play();
             }
         }

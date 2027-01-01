@@ -58,6 +58,7 @@ public static class Localization
     public static string Audio => Get("Audio");
     public static string Text => Get("Text");
     public static string Archives => Get("Archives");
+    public static string Fonts => Get("Fonts");
     public static string MaxFileSize => Get("MaxFileSize");
     public static string MaxArchiveEntries => Get("MaxArchiveEntries");
     public static string MaxTextLines => Get("MaxTextLines");
@@ -65,6 +66,7 @@ public static class Localization
     public static string CacheSizeMb => Get("CacheSizeMb");
     public static string AudioSettings => Get("AudioSettings");
     public static string Volume => Get("Volume");
+    public static string VideoVolume => Get("VideoVolume");
     public static string VideoNoSound => Get("VideoNoSound");
     public static string Startup => Get("Startup");
     public static string AutoStart => Get("AutoStart");
