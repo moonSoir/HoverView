@@ -55,6 +55,11 @@ public partial class PreviewWindow : Window
     public bool IsPinned => _isPinned;
     public event EventHandler? UnpinRequested;
 
+    // Предпросмотр папки
+    private const int MaxFolderEntries = 2000;
+    private bool _isFolderContent;
+    public bool IsFolderContent => _isFolderContent;
+
     // Управление видео
     private bool _isVideoContent;
     private bool _videoIsPlaying;
@@ -416,7 +421,12 @@ public partial class PreviewWindow : Window
         var settings = SettingsManager.Current;
         bool success = false;
 
-        if (settings.ImageFormats.Contains(ext))
+        if (Directory.Exists(filePath))
+        {
+            _ = ShowFolderAsync(filePath, token);
+            success = true;
+        }
+        else if (settings.ImageFormats.Contains(ext))
         {
             _ = LoadImageAsync(filePath, token);
             success = true;
@@ -504,6 +514,7 @@ public partial class PreviewWindow : Window
         _isAudioPlaying = false;
         _playWhenOpened = false;
         _isVideoContent = false;
+        _isFolderContent = false;
         _videoIsPlaying = false;
         _isSeeking = false;
         StopVideoPositionTimer();
@@ -548,6 +559,10 @@ public partial class PreviewWindow : Window
 
         FontScroll.Visibility = Visibility.Collapsed;
         FontStack.Children.Clear();
+
+        FolderList.ItemsSource = null;
+        FolderList.Visibility = Visibility.Collapsed;
+        FolderEmptyText.Visibility = Visibility.Collapsed;
 
         ArchiveTree.Items.Clear();
         ArchiveTree.Visibility = Visibility.Collapsed;
@@ -596,9 +611,12 @@ public partial class PreviewWindow : Window
         _isAudioPlaying = false;
         _playWhenOpened = false;
         _isVideoContent = false;
+        _isFolderContent = false;
         _videoIsPlaying = false;
         StopVideoPositionTimer();
         VideoControls.Visibility = Visibility.Collapsed;
+        FolderList.Visibility = Visibility.Collapsed;
+        FolderEmptyText.Visibility = Visibility.Collapsed;
         _currentVideoPath = "";
         _currentAudioPath = "";
 
@@ -1419,6 +1437,193 @@ public partial class PreviewWindow : Window
         {
             ShowErrorDeferred(Localization.Get("InfoText"), ex.Message, token);
         }
+    }
+
+    // --- Предпросмотр папки ---
+    private sealed class FolderBuildResult
+    {
+        public List<FolderEntry> Entries = new();
+        public int TotalSeen;
+        public bool Truncated;
+    }
+
+    private static FolderBuildResult BuildFolderEntries(string path, CancellationToken token)
+    {
+        var result = new FolderBuildResult();
+        try
+        {
+            var culture = System.Globalization.CultureInfo.GetCultureInfo(SettingsManager.Current.Language);
+            System.Threading.Thread.CurrentThread.CurrentUICulture = culture;
+            System.Threading.Thread.CurrentThread.CurrentCulture = culture;
+        }
+        catch { }
+
+        var dirs = new List<(string Full, string Name)>();
+        var files = new List<(string Full, string Name, long Size)>();
+
+        try
+        {
+            foreach (var entry in Directory.EnumerateFileSystemEntries(path))
+            {
+                token.ThrowIfCancellationRequested();
+                result.TotalSeen++;
+
+                bool isDir;
+                try { isDir = Directory.Exists(entry); } catch { isDir = false; }
+
+                if (isDir)
+                {
+                    if (dirs.Count + files.Count < MaxFolderEntries)
+                        dirs.Add((entry, Path.GetFileName(entry)));
+                }
+                else
+                {
+                    long size = 0;
+                    try { size = new FileInfo(entry).Length; } catch { }
+                    if (dirs.Count + files.Count < MaxFolderEntries)
+                        files.Add((entry, Path.GetFileName(entry), size));
+                }
+
+                if (dirs.Count + files.Count > MaxFolderEntries)
+                    break;
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { }
+
+        if (dirs.Count + files.Count > MaxFolderEntries)
+        {
+            result.Truncated = true;
+            if (files.Count > 0) files.RemoveAt(files.Count - 1);
+            else if (dirs.Count > 0) dirs.RemoveAt(dirs.Count - 1);
+        }
+
+        var comparer = StringComparer.CurrentCultureIgnoreCase;
+        dirs.Sort((a, b) => comparer.Compare(a.Name, b.Name));
+        files.Sort((a, b) => comparer.Compare(a.Name, b.Name));
+
+        foreach (var d in dirs)
+        {
+            token.ThrowIfCancellationRequested();
+            result.Entries.Add(new FolderEntry
+            {
+                Name = d.Name,
+                DisplayName = d.Name + "/",
+                FullPath = d.Full,
+                IsDirectory = true,
+                Icon = ShellIcons.GetIcon(d.Full, true)
+            });
+        }
+
+        foreach (var f in files)
+        {
+            token.ThrowIfCancellationRequested();
+            result.Entries.Add(new FolderEntry
+            {
+                Name = f.Name,
+                DisplayName = f.Name,
+                FullPath = f.Full,
+                IsDirectory = false,
+                Size = f.Size,
+                SizeText = FormatFileSize(f.Size),
+                Icon = ShellIcons.GetIcon(f.Full, false)
+            });
+        }
+
+        result.TotalSeen = result.Truncated ? result.Entries.Count + 1 : result.Entries.Count;
+        return result;
+    }
+
+    private async Task ShowFolderAsync(string path, CancellationToken token)
+    {
+        try
+        {
+            _isFolderContent = true;
+            FolderList.ItemsSource = null;
+            FolderList.Visibility = Visibility.Collapsed;
+            FolderEmptyText.Visibility = Visibility.Collapsed;
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (token.IsCancellationRequested) return;
+                PreviewImage.Visibility = Visibility.Collapsed;
+                PreviewVideo.Visibility = Visibility.Collapsed;
+#if EXTENDED
+                if (_vlcVideoView != null) _vlcVideoView.Visibility = Visibility.Collapsed;
+#endif
+                AudioPanel.Visibility = Visibility.Collapsed;
+                TextScroll.Visibility = Visibility.Collapsed;
+                CodeEditor.Visibility = Visibility.Collapsed;
+                MarkdownViewer.Visibility = Visibility.Collapsed;
+                FontScroll.Visibility = Visibility.Collapsed;
+                ArchiveTree.Visibility = Visibility.Collapsed;
+                FileInfoText.Text = $"{Localization.Get("InfoFolder")} {Localization.Get("InfoLoading")}";
+            });
+
+            var result = await Task.Run(() => BuildFolderEntries(path, token), token);
+            if (token.IsCancellationRequested) return;
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (token.IsCancellationRequested) return;
+
+                FolderList.ItemsSource = result.Entries;
+                bool empty = result.Entries.Count == 0;
+                FolderList.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+                FolderEmptyText.Text = Localization.Get("InfoFolderEmpty");
+                FolderEmptyText.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+
+                FileInfoText.Text = result.Truncated
+                    ? string.Format(Localization.Get("InfoFolderTruncated"), result.TotalSeen, result.Entries.Count)
+                    : $"{Localization.Get("InfoFolder")} {result.Entries.Count}";
+            });
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            ShowErrorDeferred(Localization.Get("InfoFolder"), ex.Message, token);
+        }
+    }
+
+    public string? GetFolderItemPathUnderCursor()
+    {
+        if (!_isFolderContent) return null;
+        try
+        {
+            var pos = Mouse.GetPosition(FolderList);
+            var element = FolderList.InputHitTest(pos) as DependencyObject;
+            while (element != null && element is not ListBoxItem)
+                element = VisualTreeHelper.GetParent(element);
+
+            if (element is ListBoxItem item && item.DataContext is FolderEntry entry)
+                return entry.FullPath;
+        }
+        catch { }
+        return null;
+    }
+
+    private void FolderList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left) return;
+
+        try
+        {
+            var element = e.OriginalSource as DependencyObject;
+            while (element != null && element is not ListBoxItem)
+                element = VisualTreeHelper.GetParent(element);
+
+            if (element is ListBoxItem item && item.DataContext is FolderEntry entry &&
+                !string.IsNullOrEmpty(entry.FullPath))
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = entry.FullPath,
+                    UseShellExecute = true
+                });
+                e.Handled = true;
+            }
+        }
+        catch { }
     }
 
     // --- Предпросмотр шрифтов ---

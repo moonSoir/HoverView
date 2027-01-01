@@ -37,6 +37,7 @@
 - **Window Hold** for text files and archives: hovering over the preview window keeps it visible, allowing you to scroll through text or the archive tree.
 - **Pin preview** with a hotkey (default `Ctrl+Alt+P`, configurable on the Hotkeys tab): the window stops hiding automatically, gets a title bar with the file name, can be dragged by the title bar and closed with the Unpin button. "Always on top" behavior is configurable (default: until you switch to another application). Pinned videos get playback controls: Play/Pause, timecode and seeking.
 - A button in settings (System tab → Explorer) to enable file extension display in Explorer.
+- **Folder preview**: folder contents are shown as a list with icons, sizes and sorting (folders first). The folder window can be pinned or simply hovered — hovering a file or nested folder inside it opens a separate preview window while the folder window stays. Double-clicking an item opens the file or folder with the default Windows application.
 
 ---
 

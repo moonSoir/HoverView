@@ -113,6 +113,9 @@
     <data name="InfoAudio" xml:space="preserve"><value>Аудио:</value></data>
     <data name="InfoText" xml:space="preserve"><value>Текст:</value></data>
     <data name="InfoFont" xml:space="preserve"><value>Шрифт:</value></data>
+    <data name="InfoFolder" xml:space="preserve"><value>Папка:</value></data>
+    <data name="InfoFolderEmpty" xml:space="preserve"><value>Папка пуста</value></data>
+    <data name="InfoFolderTruncated" xml:space="preserve"><value>Папка: {0} (показаны первые {1})</value></data>
     <data name="InfoArchive" xml:space="preserve"><value>Архив:</value></data>
     <data name="InfoWeight" xml:space="preserve"><value>Вес:</value></data>
     <data name="InfoDuration" xml:space="preserve"><value>Длительность:</value></data>

@@ -113,6 +113,9 @@
     <data name="InfoAudio" xml:space="preserve"><value>Audio:</value></data>
     <data name="InfoText" xml:space="preserve"><value>Text:</value></data>
     <data name="InfoFont" xml:space="preserve"><value>Font:</value></data>
+    <data name="InfoFolder" xml:space="preserve"><value>Folder:</value></data>
+    <data name="InfoFolderEmpty" xml:space="preserve"><value>Folder is empty</value></data>
+    <data name="InfoFolderTruncated" xml:space="preserve"><value>Folder: {0} (showing first {1})</value></data>
     <data name="InfoArchive" xml:space="preserve"><value>Archive:</value></data>
     <data name="InfoWeight" xml:space="preserve"><value>Size:</value></data>
     <data name="InfoDuration" xml:space="preserve"><value>Duration:</value></data>
