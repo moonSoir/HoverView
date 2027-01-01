@@ -2,12 +2,12 @@ using Microsoft.Win32;
 using System;
 using System.IO;
 
-namespace HoverView;
+namespace PeekScope;
 
 public static class AutoStartManager
 {
     private const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
-    private const string AppName = "HoverView";
+    private const string AppName = "PeekScope";
 
     public static void Apply(bool enable, bool silent = false)
     {

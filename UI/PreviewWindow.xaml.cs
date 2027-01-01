@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -21,7 +22,7 @@ using Media = LibVLCSharp.Shared.Media;
 using MediaPlayer = LibVLCSharp.Shared.MediaPlayer;
 #endif
 
-namespace HoverView.UI;
+namespace PeekScope.UI;
 
 public partial class PreviewWindow : Window
 {
@@ -46,6 +47,24 @@ public partial class PreviewWindow : Window
 
     private RenPyKeywordTransformer? _renPyTransformer;
 
+    // Закрепление окна
+    private const double PinnedTitleBarHeight = 28;
+    private const double VideoControlsHeight = 32;
+    private bool _isPinned;
+    private IntPtr _pinnedBaselineForeground;
+    public bool IsPinned => _isPinned;
+    public event EventHandler? UnpinRequested;
+
+    // Управление видео
+    private bool _isVideoContent;
+    private bool _videoIsPlaying;
+    private bool _isSeeking;
+    private DispatcherTimer? _videoPositionTimer;
+
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
+    private const uint GA_ROOT = 2;
+
 #if EXTENDED
     private static LibVLC? _sharedLibVlc;
     private static readonly object _vlcInitLock = new();
@@ -58,6 +77,7 @@ public partial class PreviewWindow : Window
     private bool _vlcEnded;
     private string? _vlcInitError;
     private DispatcherTimer? _vlcVolumeTimer;
+    private Task _vlcStopTask = Task.CompletedTask;
 #endif
 
     public string? CurrentFilePath { get; private set; }
@@ -94,6 +114,21 @@ public partial class PreviewWindow : Window
 #endif
     }
 
+#if !EXTENDED
+    protected override void OnClosed(EventArgs e)
+    {
+        StopVideoPositionTimer();
+        _videoPositionTimer = null;
+        try
+        {
+            PreviewVideo.Stop();
+            PreviewVideo.Close();
+        }
+        catch { }
+        base.OnClosed(e);
+    }
+#endif
+
     public void ForceTopmost()
     {
         var hwnd = new WindowInteropHelper(this).Handle;
@@ -113,6 +148,250 @@ public partial class PreviewWindow : Window
             Width = width;
             Height = height;
         }
+    }
+
+    /// <summary>
+    /// Переводит окно в закреплённый режим: появляется заголовок с именем файла
+    /// и кнопкой открепления, окно можно перетаскивать и оно не скрывается автоматически.
+    /// </summary>
+    public void SetPinned(bool pinned)
+    {
+        if (_isPinned == pinned) return;
+        _isPinned = pinned;
+
+        if (pinned)
+        {
+            TitleText.Text = Path.GetFileName(CurrentFilePath ?? string.Empty);
+            TitleBar.Visibility = Visibility.Visible;
+            Height += PinnedTitleBarHeight;
+            if (_isVideoContent)
+            {
+                VideoControls.Visibility = Visibility.Visible;
+                Height += VideoControlsHeight;
+                UpdateVideoPosition();
+                StartVideoPositionTimer();
+            }
+            Topmost = true;
+            _pinnedBaselineForeground = GetAncestor(GetForegroundWindow(), GA_ROOT);
+            ForceTopmost();
+        }
+        else
+        {
+            TitleBar.Visibility = Visibility.Collapsed;
+            double reduce = PinnedTitleBarHeight;
+            if (VideoControls.Visibility == Visibility.Visible)
+            {
+                VideoControls.Visibility = Visibility.Collapsed;
+                reduce += VideoControlsHeight;
+            }
+            StopVideoPositionTimer();
+            Height = Math.Max(0, Height - reduce);
+        }
+    }
+
+    private void StartVideoPositionTimer()
+    {
+        if (_videoPositionTimer == null)
+        {
+            _videoPositionTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+            _videoPositionTimer.Tick += (_, _) => UpdateVideoPosition();
+        }
+        _videoPositionTimer.Start();
+    }
+
+    private void StopVideoPositionTimer()
+    {
+        _videoPositionTimer?.Stop();
+    }
+
+    private void UpdateVideoPlayButton()
+    {
+        if (BtnVideoPlayPause != null)
+            BtnVideoPlayPause.Content = _videoIsPlaying ? "⏸" : "▶";
+    }
+
+    private void UpdateVideoPosition()
+    {
+        if (!_isVideoContent) return;
+
+        double currentMs = 0;
+        double totalMs = 0;
+
+#if EXTENDED
+        if (_vlcPlayer != null)
+        {
+            try
+            {
+                totalMs = Math.Max(0, _vlcPlayer.Length);
+                currentMs = Math.Max(0, _vlcPlayer.Time);
+                if (totalMs > 0) _videoIsPlaying = _vlcPlayer.IsPlaying;
+            }
+            catch { }
+        }
+#else
+        try
+        {
+            if (PreviewVideo.NaturalDuration.HasTimeSpan)
+                totalMs = PreviewVideo.NaturalDuration.TimeSpan.TotalMilliseconds;
+            currentMs = PreviewVideo.Position.TotalMilliseconds;
+        }
+        catch { }
+#endif
+
+        double displayMs = _isSeeking ? SldVideoPosition.Value : currentMs;
+
+        if (totalMs > 0)
+        {
+            if (Math.Abs(SldVideoPosition.Maximum - totalMs) > 1)
+                SldVideoPosition.Maximum = totalMs;
+            if (!_isSeeking)
+                SldVideoPosition.Value = Math.Clamp(currentMs, 0, totalMs);
+        }
+        else if (!_isSeeking && SldVideoPosition.Maximum <= 1)
+        {
+            SldVideoPosition.Value = 0;
+        }
+
+        LblVideoTime.Text = $"{FormatDuration(TimeSpan.FromMilliseconds(displayMs))} / {FormatDuration(TimeSpan.FromMilliseconds(totalMs))}";
+        UpdateVideoPlayButton();
+    }
+
+    private void SeekVideo(double ms)
+    {
+        if (ms < 0) ms = 0;
+#if EXTENDED
+        if (_vlcPlayer != null)
+        {
+            try
+            {
+                _vlcEnded = false;
+                _vlcPlayer.SeekTo(TimeSpan.FromMilliseconds(ms));
+            }
+            catch { }
+        }
+#else
+        try
+        {
+            PreviewVideo.Position = TimeSpan.FromMilliseconds(ms);
+        }
+        catch { }
+#endif
+        UpdateVideoPosition();
+    }
+
+    private void SldVideoPosition_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _isSeeking = true;
+    }
+
+    private void SldVideoPosition_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        double target = SldVideoPosition.Value;
+        _isSeeking = false;
+        SeekVideo(target);
+    }
+
+    private void BtnVideoPlayPause_Click(object sender, RoutedEventArgs e)
+    {
+#if EXTENDED
+        if (_vlcPlayer == null || _vlcMedia == null) return;
+        try
+        {
+            if (_vlcPlayer.IsPlaying)
+            {
+                _vlcPlayer.SetPause(true);
+                _videoIsPlaying = false;
+            }
+            else
+            {
+                if (_vlcEnded)
+                {
+                    _vlcEnded = false;
+                    _vlcPlayer.Play(_vlcMedia);
+                }
+                else
+                {
+                    _vlcPlayer.SetPause(false);
+                }
+                _videoIsPlaying = true;
+            }
+            UpdateVideoPlayButton();
+        }
+        catch { }
+#else
+        if (PreviewVideo.Source == null) return;
+        try
+        {
+            if (_videoIsPlaying)
+            {
+                PreviewVideo.Pause();
+                _videoIsPlaying = false;
+            }
+            else
+            {
+                if (PreviewVideo.NaturalDuration.HasTimeSpan &&
+                    PreviewVideo.Position >= PreviewVideo.NaturalDuration.TimeSpan)
+                {
+                    PreviewVideo.Position = TimeSpan.Zero;
+                }
+                PreviewVideo.Play();
+                _videoIsPlaying = true;
+            }
+            UpdateVideoPlayButton();
+        }
+        catch { }
+#endif
+    }
+
+    public void UpdatePinnedTopmost(IntPtr foregroundRoot)
+    {
+        if (!_isPinned) return;
+
+        if (SettingsManager.Current.PinAlwaysOnTop)
+        {
+            if (!Topmost) Topmost = true;
+            return;
+        }
+
+        var ownHandle = new WindowInteropHelper(this).Handle;
+        if (ownHandle == IntPtr.Zero) return;
+
+        if (foregroundRoot == ownHandle)
+        {
+            if (!Topmost) Topmost = true;
+            _pinnedBaselineForeground = ownHandle;
+            return;
+        }
+
+        if (!Topmost) return;
+
+        if (_pinnedBaselineForeground == IntPtr.Zero)
+        {
+            _pinnedBaselineForeground = foregroundRoot;
+            return;
+        }
+
+        if (foregroundRoot != _pinnedBaselineForeground)
+        {
+            // Пользователь переключился на другое приложение — снимаем «поверх всех».
+            Topmost = false;
+        }
+    }
+
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed) return;
+        try
+        {
+            Activate();
+            DragMove();
+        }
+        catch { }
+    }
+
+    private void BtnUnpin_Click(object sender, RoutedEventArgs e)
+    {
+        UnpinRequested?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>
@@ -185,14 +464,7 @@ public partial class PreviewWindow : Window
         if (_vlcPlayPending)
         {
             _vlcPlayPending = false;
-            Dispatcher.BeginInvoke(new Action(() =>
-            {
-                if (_vlcPlayer != null && _vlcMedia != null && IsVisible &&
-                    (!string.IsNullOrEmpty(_currentVideoPath) || !string.IsNullOrEmpty(_currentAudioPath)))
-                {
-                    _vlcPlayer.Play(_vlcMedia);
-                }
-            }), DispatcherPriority.Loaded);
+            Dispatcher.BeginInvoke(new Action(PlayVlcWhenReady), DispatcherPriority.Loaded);
         }
 #endif
         return true;
@@ -201,10 +473,43 @@ public partial class PreviewWindow : Window
     private static bool IsMarkdownExtension(string ext) =>
         ext is ".md" or ".markdown" or ".mdown" or ".mkd";
 
+    /// <summary>
+    /// Показывает в окне предпросмотра сообщение об ошибке для файла
+    /// (например, превышен лимит размера файла).
+    /// </summary>
+    public bool ShowErrorAtCursor(string filePath, string category, string details, int cursorX, int cursorY)
+    {
+        CurrentFilePath = filePath;
+
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
+        _loadCts = new CancellationTokenSource();
+
+        ClearPreviewContent();
+        Width = _baseWindowWidth;
+        Height = _baseWindowHeight;
+
+        ShowError(category, details);
+
+        CalculatePosition(cursorX, cursorY);
+        if (Visibility != Visibility.Visible)
+            Visibility = Visibility.Visible;
+        Topmost = true;
+        ForceTopmost();
+        return true;
+    }
+
     private void ClearPreviewContent()
     {
         _isAudioPlaying = false;
         _playWhenOpened = false;
+        _isVideoContent = false;
+        _videoIsPlaying = false;
+        _isSeeking = false;
+        StopVideoPositionTimer();
+        VideoControls.Visibility = Visibility.Collapsed;
+        SldVideoPosition.Value = 0;
+        LblVideoTime.Text = string.Empty;
         _currentVideoPath = "";
         _currentAudioPath = "";
 
@@ -212,9 +517,10 @@ public partial class PreviewWindow : Window
         _vlcPlayPending = false;
         _vlcEnded = false;
         _vlcVolumeTimer?.Stop();
-        try { _vlcPlayer?.Stop(); } catch { }
-        _vlcMedia?.Dispose();
+        var oldPlayer = _vlcPlayer;
+        var oldMedia = _vlcMedia;
         _vlcMedia = null;
+        ScheduleVlcStop(oldPlayer, oldMedia);
         if (_vlcVideoView != null) _vlcVideoView.Visibility = Visibility.Collapsed;
 #else
         PreviewVideo.Stop();
@@ -262,9 +568,10 @@ public partial class PreviewWindow : Window
 #if EXTENDED
         _vlcPlayPending = false;
         _vlcVolumeTimer?.Stop();
-        try { _vlcPlayer?.Stop(); } catch { }
-        _vlcMedia?.Dispose();
+        var oldPlayer = _vlcPlayer;
+        var oldMedia = _vlcMedia;
         _vlcMedia = null;
+        ScheduleVlcStop(oldPlayer, oldMedia);
         if (_vlcVideoView != null) _vlcVideoView.Visibility = Visibility.Collapsed;
 #else
         try
@@ -288,6 +595,10 @@ public partial class PreviewWindow : Window
 
         _isAudioPlaying = false;
         _playWhenOpened = false;
+        _isVideoContent = false;
+        _videoIsPlaying = false;
+        StopVideoPositionTimer();
+        VideoControls.Visibility = Visibility.Collapsed;
         _currentVideoPath = "";
         _currentAudioPath = "";
 
@@ -504,6 +815,8 @@ public partial class PreviewWindow : Window
         try
         {
             _currentVideoPath = path;
+            _isVideoContent = true;
+            _videoIsPlaying = false;
             PreviewVideo.IsMuted = false;
             PreviewVideo.Source = new Uri(path, UriKind.Absolute);
             PreviewVideo.Volume = SettingsManager.Current.VideoVolume / 100.0;
@@ -602,16 +915,70 @@ public partial class PreviewWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        StopVideoPositionTimer();
+        _videoPositionTimer = null;
         _vlcVolumeTimer?.Stop();
         _vlcVolumeTimer = null;
-        try { _vlcPlayer?.Stop(); } catch { }
-        _vlcMedia?.Dispose();
-        _vlcMedia = null;
-        try { _vlcVideoView?.Dispose(); } catch { }
-        _vlcVideoView = null;
-        try { _vlcPlayer?.Dispose(); } catch { }
+
+        var player = _vlcPlayer;
+        var media = _vlcMedia;
         _vlcPlayer = null;
+        _vlcMedia = null;
+
+        try
+        {
+            if (_vlcVideoView != null)
+            {
+                _vlcVideoView.MediaPlayer = null;
+                _vlcVideoView.Dispose();
+            }
+        }
+        catch { }
+        _vlcVideoView = null;
+
+        // Stop/Dispose LibVLC — блокирующие операции, выполняем в фоне,
+        // чтобы не подвесить UI-поток при закрытии окна.
+        var previous = _vlcStopTask;
+        _vlcStopTask = Task.Run(async () =>
+        {
+            try { await previous; } catch { }
+            try { player?.Stop(); } catch { }
+            try { media?.Dispose(); } catch { }
+            try { player?.Dispose(); } catch { }
+        });
+
         base.OnClosed(e);
+    }
+
+    /// <summary>
+    /// Ставит остановку/освобождение LibVLC в фоновую очередь.
+    /// MediaPlayer.Stop() синхронный и блокирует до остановки всех потоков VLC,
+    /// поэтому вызывать его из UI-потока (тем более из событий VLC) нельзя — иначе зависание.
+    /// </summary>
+    private void ScheduleVlcStop(MediaPlayer? player, Media? media)
+    {
+        var previous = _vlcStopTask;
+        _vlcStopTask = Task.Run(async () =>
+        {
+            try { await previous; } catch { }
+            try { player?.Stop(); } catch { }
+            try { media?.Dispose(); } catch { }
+        });
+    }
+
+    private async void PlayVlcWhenReady()
+    {
+        var stopTask = _vlcStopTask;
+        var player = _vlcPlayer;
+        var media = _vlcMedia;
+        try { await stopTask; } catch { }
+
+        if (player == null || media == null || !ReferenceEquals(_vlcPlayer, player) || !ReferenceEquals(_vlcMedia, media))
+            return;
+        if (!IsVisible) return;
+        if (string.IsNullOrEmpty(_currentVideoPath) && string.IsNullOrEmpty(_currentAudioPath)) return;
+
+        try { player.Play(media); } catch { }
     }
 
     private Media? PrepareVlcMedia(string path)
@@ -619,7 +986,6 @@ public partial class PreviewWindow : Window
         if (_vlcPlayer == null || _sharedLibVlc == null)
             throw new InvalidOperationException(_vlcInitError ?? "LibVLC не инициализирован");
 
-        try { _vlcPlayer.Stop(); } catch { }
         _vlcMedia?.Dispose();
         _vlcMedia = new Media(_sharedLibVlc, new Uri(path));
         return _vlcMedia;
@@ -630,6 +996,8 @@ public partial class PreviewWindow : Window
         try
         {
             _currentVideoPath = path;
+            _isVideoContent = true;
+            _videoIsPlaying = false;
             PrepareVlcMedia(path);
             ApplyVlcVolume();
             _vlcVideoWidth = 0;
@@ -730,6 +1098,8 @@ public partial class PreviewWindow : Window
         if (!string.IsNullOrEmpty(_currentVideoPath))
         {
             _vlcEnded = false;
+            _videoIsPlaying = true;
+            UpdateVideoPlayButton();
             _vlcVideoWidth = 0;
             _vlcVideoHeight = 0;
             try
@@ -827,6 +1197,12 @@ public partial class PreviewWindow : Window
     private void OnVlcEndReached()
     {
         _vlcEnded = true;
+        if (!string.IsNullOrEmpty(_currentVideoPath))
+        {
+            _videoIsPlaying = false;
+            UpdateVideoPlayButton();
+            UpdateVideoPosition();
+        }
         if (!string.IsNullOrEmpty(_currentAudioPath))
         {
             _isAudioPlaying = false;
@@ -1418,6 +1794,8 @@ public partial class PreviewWindow : Window
                 PreviewVideo.IsMuted = false;
                 PreviewVideo.Volume = SettingsManager.Current.VideoVolume / 100.0;
                 PreviewVideo.Play();
+                _videoIsPlaying = true;
+                UpdateVideoPlayButton();
             }
         }
         else if (AudioPanel.Visibility == Visibility.Visible && !string.IsNullOrEmpty(_currentAudioPath))
@@ -1502,6 +1880,13 @@ public partial class PreviewWindow : Window
 
     private void OnAudioMediaEnded(object? sender, RoutedEventArgs e)
     {
+        if (!string.IsNullOrEmpty(_currentVideoPath))
+        {
+            _videoIsPlaying = false;
+            UpdateVideoPlayButton();
+            UpdateVideoPosition();
+            return;
+        }
         _isAudioPlaying = false;
         UpdateAudioButton();
     }

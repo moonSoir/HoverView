@@ -15,7 +15,7 @@ using System.Windows.Automation;
 
 #nullable enable
 
-namespace HoverView.Core.FileResolver;
+namespace PeekScope.Core.FileResolver;
 
 public sealed class ExplorerFileResolver : IDisposable
 {
@@ -39,7 +39,7 @@ public sealed class ExplorerFileResolver : IDisposable
         _worker = new Thread(WorkerLoop)
         {
             IsBackground = true,
-            Name = "HoverView.FileResolver"
+            Name = "PeekScope.FileResolver"
         };
         _worker.SetApartmentState(ApartmentState.STA);
         _worker.Start();

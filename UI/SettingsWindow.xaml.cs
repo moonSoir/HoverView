@@ -10,7 +10,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using MessageBox = System.Windows.MessageBox;
 
-namespace HoverView.UI;
+namespace PeekScope.UI;
 
 public partial class SettingsWindow : Window
 {
@@ -62,6 +62,8 @@ public partial class SettingsWindow : Window
 
         ChkAutoStart.IsChecked = s.AutoStart;
 
+        RefreshFileExtensionsStatus();
+
         TxtImageFormats.Text = string.Join(", ", s.ImageFormats);
         TxtVideoFormats.Text = string.Join(", ", s.VideoFormats);
         TxtAudioFormats.Text = string.Join(", ", s.AudioFormats);
@@ -93,6 +95,52 @@ public partial class SettingsWindow : Window
         TxtVersion.Text = s.Version;
         TxtAuthor.Text = string.Format(Localization.Get("Author"), s.Author);
         TxtGitHub.Text = s.GitHubUrl;
+
+        TxtPinHotkey.Text = s.PinHotkey;
+        ChkPinAlwaysOnTop.IsChecked = s.PinAlwaysOnTop;
+    }
+
+    private void TxtPinHotkey_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        var gesture = HotkeyGesture.FromKeyEvent(key, Keyboard.Modifiers);
+        if (gesture != null)
+        {
+            TxtPinHotkey.Text = gesture.ToString();
+            e.Handled = true;
+        }
+        else if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt
+                 or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin or Key.System)
+        {
+            // Модификатор сам по себе — игнорируем, ждём основную клавишу.
+            e.Handled = true;
+        }
+    }
+
+    private void BtnResetHotkey_Click(object sender, RoutedEventArgs e)
+    {
+        TxtPinHotkey.Text = HotkeyGesture.DefaultString;
+    }
+
+    private void RefreshFileExtensionsStatus()
+    {
+        bool shown = ExplorerSettings.AreFileExtensionsShown();
+        TxtExtensionsStatus.Text = shown
+            ? Localization.Get("FileExtensionsShown")
+            : Localization.Get("FileExtensionsHidden");
+        BtnShowExtensions.IsEnabled = !shown;
+    }
+
+    private void BtnShowExtensions_Click(object sender, RoutedEventArgs e)
+    {
+        if (ExplorerSettings.ShowFileExtensions())
+        {
+            RefreshFileExtensionsStatus();
+        }
+        else
+        {
+            TxtExtensionsStatus.Text = Localization.Get("FileExtensionsEnableFailed");
+        }
     }
 
     private void TxtGitHub_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -175,6 +223,10 @@ public partial class SettingsWindow : Window
         s.FullScreenMode = (FullScreenCheckMode)CmbFullScreenMode.SelectedIndex;
         s.ExpandArchiveTree = ChkExpandArchiveTree.IsChecked ?? true;
         s.AutoStart = ChkAutoStart.IsChecked ?? false;
+        s.PinHotkey = HotkeyGesture.TryParse(TxtPinHotkey.Text, out var pinGesture)
+            ? pinGesture!.ToString()
+            : HotkeyGesture.DefaultString;
+        s.PinAlwaysOnTop = ChkPinAlwaysOnTop.IsChecked ?? false;
         s.MaxFileSizeMb = maxSize;
         s.MaxArchiveEntries = maxArchiveEntries;
         s.MaxTextLines = maxTextLines;

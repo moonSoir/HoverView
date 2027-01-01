@@ -8,20 +8,25 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using System.Windows.Forms;
-using HoverView.Core.FileResolver;
-using HoverView.UI;
+using PeekScope.Core.FileResolver;
+using PeekScope.UI;
 
 #nullable enable
 
-namespace HoverView;
+namespace PeekScope;
 
 public partial class App : System.Windows.Application
 {
     private DispatcherTimer? _timer;
     private readonly ExplorerFileResolver _resolver = new();
     private PreviewWindow? _previewWindow;
+    private readonly List<PreviewWindow> _pinnedWindows = new();
+    private HwndSource? _hotkeySource;
+    private bool _hotkeyRegistered;
+    private const int HotkeyId = 0x504B; // 'PK'
     private NotifyIcon? _notifyIcon;
     private Mutex? _singleInstanceMutex;
     private bool _cleanedUp;
@@ -67,6 +72,12 @@ public partial class App : System.Windows.Application
     [DllImport("shell32.dll", SetLastError = true)]
     private static extern int SHQueryUserNotificationState(out QUERY_USER_NOTIFICATION_STATE state);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll")]
+    private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
     private enum QUERY_USER_NOTIFICATION_STATE
     {
         QUNS_NOT_PRESENT = 1,
@@ -91,7 +102,7 @@ public partial class App : System.Windows.Application
         base.OnStartup(e);
 
         // Защита от запуска нескольких экземпляров
-        _singleInstanceMutex = new Mutex(true, "HoverView.SingleInstance", out bool createdNew);
+        _singleInstanceMutex = new Mutex(true, "PeekScope.SingleInstance", out bool createdNew);
         if (!createdNew)
         {
             _singleInstanceMutex.Dispose();
@@ -108,6 +119,7 @@ public partial class App : System.Windows.Application
         AutoStartManager.Apply(SettingsManager.Current.AutoStart, silent: true);
 
         InitializeTrayIcon();
+        InitializeHotkeySource();
 
         _previewWindow = new PreviewWindow();
         ApplyWindowSettings();
@@ -183,9 +195,143 @@ public partial class App : System.Windows.Application
         oldMenu?.Dispose();
     }
 
+    private void InitializeHotkeySource()
+    {
+        try
+        {
+            var parameters = new HwndSourceParameters("PeekScopeHotkeyWindow")
+            {
+                Width = 0,
+                Height = 0,
+                WindowStyle = 0,
+                ExtendedWindowStyle = 0,
+                ParentWindow = new IntPtr(-3) // HWND_MESSAGE
+            };
+            _hotkeySource = new HwndSource(parameters);
+            _hotkeySource.AddHook(HotkeyWndProc);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[App] Hotkey source init error: {ex.Message}");
+            _hotkeySource = null;
+        }
+    }
+
+    private IntPtr HotkeyWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == 0x0312 && wParam.ToInt32() == HotkeyId) // WM_HOTKEY
+        {
+            handled = true;
+            PinCurrentPreview();
+        }
+        return IntPtr.Zero;
+    }
+
+    private void UpdateHotkeyRegistration()
+    {
+        if (_hotkeySource == null) return;
+
+        bool need = _previewWindow != null &&
+                    _previewWindow.Visibility == Visibility.Visible &&
+                    _currentShownFilePath != null &&
+                    HotkeyGesture.TryParse(SettingsManager.Current.PinHotkey, out var gesture) &&
+                    gesture != null;
+
+        if (!need)
+        {
+            UnregisterHotkey();
+            return;
+        }
+
+        if (_hotkeyRegistered) return;
+
+        if (HotkeyGesture.TryParse(SettingsManager.Current.PinHotkey, out var g) && g != null)
+        {
+            if (RegisterHotKey(_hotkeySource.Handle, HotkeyId, g.Win32Modifiers, g.VirtualKey))
+            {
+                _hotkeyRegistered = true;
+            }
+            else
+            {
+                Debug.WriteLine($"[App] RegisterHotKey failed for {SettingsManager.Current.PinHotkey}");
+            }
+        }
+    }
+
+    private void UnregisterHotkey()
+    {
+        if (_hotkeySource != null && _hotkeyRegistered)
+        {
+            try { UnregisterHotKey(_hotkeySource.Handle, HotkeyId); } catch { }
+        }
+        _hotkeyRegistered = false;
+    }
+
+    private PreviewWindow GetOrCreateTransientWindow()
+    {
+        if (_previewWindow == null)
+        {
+            _previewWindow = new PreviewWindow();
+            ApplyWindowSettings();
+        }
+        return _previewWindow;
+    }
+
+    private void PinCurrentPreview()
+    {
+        var win = _previewWindow;
+        var path = _currentShownFilePath;
+        if (win == null || string.IsNullOrEmpty(path) || !win.IsVisible) return;
+
+        UnregisterHotkey();
+
+        win.UnpinRequested += OnPinnedUnpinRequested;
+        win.Closed += OnPinnedWindowClosed;
+        win.SetPinned(true);
+        _pinnedWindows.Add(win);
+
+        // Отвязываем окно от transient-состояния наведения
+        _previewWindow = null;
+        _currentShownFilePath = null;
+        _leaveStartTime = DateTime.MinValue;
+        _pendingFilePath = null;
+        _wasCursorInsidePreview = false;
+        _lastFilePath = path;
+    }
+
+    private void OnPinnedUnpinRequested(object? sender, EventArgs e)
+    {
+        if (sender is not PreviewWindow win) return;
+        win.UnpinRequested -= OnPinnedUnpinRequested;
+        win.Closed -= OnPinnedWindowClosed;
+        _pinnedWindows.Remove(win);
+        try { win.HidePreview(); } catch { }
+        try { win.Close(); } catch { }
+    }
+
+    private void OnPinnedWindowClosed(object? sender, EventArgs e)
+    {
+        if (sender is not PreviewWindow win) return;
+        win.UnpinRequested -= OnPinnedUnpinRequested;
+        win.Closed -= OnPinnedWindowClosed;
+        _pinnedWindows.Remove(win);
+    }
+
+    private void UpdatePinnedWindowsTopmost()
+    {
+        if (_pinnedWindows.Count == 0) return;
+        IntPtr fgRoot;
+        try { fgRoot = GetAncestor(GetForegroundWindow(), GA_ROOT); }
+        catch { fgRoot = IntPtr.Zero; }
+
+        foreach (var win in _pinnedWindows)
+            win.UpdatePinnedTopmost(fgRoot);
+    }
+
     private void ResetPreviewState()
     {
         _previewWindow?.HidePreview();
+        UnregisterHotkey();
         _currentShownFilePath = null;
         _leaveStartTime = DateTime.MinValue;
         _pendingFilePath = null;
@@ -243,12 +389,29 @@ public partial class App : System.Windows.Application
         _resolveCts?.Dispose();
         _resolveCts = null;
 
+        UnregisterHotkey();
+        if (_hotkeySource != null)
+        {
+            try { _hotkeySource.RemoveHook(HotkeyWndProc); } catch { }
+            try { _hotkeySource.Dispose(); } catch { }
+            _hotkeySource = null;
+        }
+
         if (_previewWindow != null)
         {
             try { _previewWindow.HidePreview(); } catch { }
             try { _previewWindow.Close(); } catch { }
             _previewWindow = null;
         }
+
+        foreach (var pinned in _pinnedWindows.ToArray())
+        {
+            pinned.UnpinRequested -= OnPinnedUnpinRequested;
+            pinned.Closed -= OnPinnedWindowClosed;
+            try { pinned.HidePreview(); } catch { }
+            try { pinned.Close(); } catch { }
+        }
+        _pinnedWindows.Clear();
 
         if (_notifyIcon != null)
         {
@@ -298,6 +461,8 @@ public partial class App : System.Windows.Application
             _lastMousePos = pos;
             _lastMouseMoveTime = now;
         }
+
+        UpdatePinnedWindowsTopmost();
 
         var (interval, isExplorerForeground) = DetermineAdaptiveInterval(pos, mouseMoved, now);
 
@@ -412,6 +577,7 @@ public partial class App : System.Windows.Application
             if ((now - _leaveStartTime).TotalMilliseconds >= SettingsManager.Current.HideDelayMs)
             {
                 _previewWindow?.HidePreview();
+                UnregisterHotkey();
                 _currentShownFilePath = null;
                 _leaveStartTime = DateTime.MinValue;
                 _wasCursorInsidePreview = false;
@@ -425,14 +591,15 @@ public partial class App : System.Windows.Application
             {
                 if ((now - _hoverStartTime).TotalMilliseconds >= SettingsManager.Current.HoverDelayMs)
                 {
+                    string? sizeError = null;
                     try
                     {
                         var fi = new FileInfo(_pendingFilePath);
                         var maxBytes = SettingsManager.Current.MaxFileSizeMb * 1024L * 1024L;
                         if (SettingsManager.Current.MaxFileSizeMb > 0 && fi.Length > maxBytes)
                         {
-                            _pendingFilePath = null;
-                            return;
+                            sizeError = string.Format(Localization.Get("InfoFileTooLarge"),
+                                fi.Length / (1024.0 * 1024.0), SettingsManager.Current.MaxFileSizeMb);
                         }
                     }
                     catch
@@ -441,11 +608,28 @@ public partial class App : System.Windows.Application
                         return;
                     }
 
-                    bool shown = _previewWindow!.ShowPreviewAtCursor(_pendingFilePath, pos.X, pos.Y);
+                    if (sizeError != null)
+                    {
+                        string path = _pendingFilePath;
+                        var errorWindow = GetOrCreateTransientWindow();
+                        bool errorShown = errorWindow.ShowErrorAtCursor(path, Path.GetFileName(path), sizeError, pos.X, pos.Y);
+                        if (errorShown)
+                        {
+                            _currentShownFilePath = path;
+                            _leaveStartTime = DateTime.MinValue;
+                            UpdateHotkeyRegistration();
+                        }
+                        _pendingFilePath = null;
+                        return;
+                    }
+
+                    var previewWindow = GetOrCreateTransientWindow();
+                    bool shown = previewWindow.ShowPreviewAtCursor(_pendingFilePath, pos.X, pos.Y);
                     if (shown)
                     {
                         _currentShownFilePath = _pendingFilePath;
                         _leaveStartTime = DateTime.MinValue;
+                        UpdateHotkeyRegistration();
                     }
                     _pendingFilePath = null;
                 }

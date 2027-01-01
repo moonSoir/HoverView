@@ -4,7 +4,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace HoverView;
+namespace PeekScope;
 
 public enum FullScreenCheckMode
 {
@@ -17,6 +17,10 @@ public class AppSettings
     public double WindowWidth { get; set; } = 600;
     public double WindowHeight { get; set; } = 600;
     public bool AutoStart { get; set; } = false;
+
+    // Закрепление окна предпросмотра
+    public string PinHotkey { get; set; } = HotkeyGesture.DefaultString;
+    public bool PinAlwaysOnTop { get; set; } = false;
 
     public bool AutoSizeToContent { get; set; } = false;
     public bool UseMinimalFrame { get; set; } = false;
@@ -73,7 +77,7 @@ public class AppSettings
         ".zip", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz" 
     };
 
-    public int MaxFileSizeMb { get; set; } = 100;
+    public int MaxFileSizeMb { get; set; } = 1000;
     public int AudioVolume { get; set; } = 50;
     public int VideoVolume { get; set; } = 50;
 
@@ -83,7 +87,7 @@ public class AppSettings
     };
 
     public string Author { get; set; } = "zes";
-    public string GitHubUrl { get; set; } = "https://github.com/moonSoir/HoverView";
+    public string GitHubUrl { get; set; } = "https://github.com/moonSoir/PeekScope";
 
     /// <summary>Версия схемы настроек — используется для мягкой миграции новых форматов по умолчанию.</summary>
     public int SchemaVersion { get; set; } = 0;
@@ -106,7 +110,7 @@ public static class SettingsManager
 {
     private static readonly string AppDataDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), 
-        "HoverView");
+        "PeekScope");
     
     private static readonly string SettingsPath = Path.Combine(AppDataDir, "settings.json");
 
@@ -146,6 +150,7 @@ public static class SettingsManager
         if (string.IsNullOrWhiteSpace(s.Language)) s.Language = defaults.Language;
         if (string.IsNullOrWhiteSpace(s.Author)) s.Author = defaults.Author;
         if (string.IsNullOrWhiteSpace(s.GitHubUrl)) s.GitHubUrl = defaults.GitHubUrl;
+        if (!HotkeyGesture.TryParse(s.PinHotkey, out _)) s.PinHotkey = defaults.PinHotkey;
 
         if (double.IsNaN(s.WindowWidth) || s.WindowWidth < 100 || s.WindowWidth > 2000) s.WindowWidth = defaults.WindowWidth;
         if (double.IsNaN(s.WindowHeight) || s.WindowHeight < 100 || s.WindowHeight > 2000) s.WindowHeight = defaults.WindowHeight;

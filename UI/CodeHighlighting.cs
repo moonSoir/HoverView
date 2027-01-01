@@ -8,7 +8,7 @@ using ICSharpCode.AvalonEdit.Highlighting;
 using ICSharpCode.AvalonEdit.Rendering;
 using Color = System.Windows.Media.Color;
 
-namespace HoverView.UI;
+namespace PeekScope.UI;
 
 /// <summary>
 /// Сопоставление расширений файлов со встроенными подсветками AvalonEdit

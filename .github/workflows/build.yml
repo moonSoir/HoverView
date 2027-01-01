@@ -29,14 +29,14 @@ jobs:
           dotnet-version: '8.0.x'
 
       - name: Restore
-        run: dotnet restore HoverView.csproj -p:Configuration=${{ matrix.configuration }}
+        run: dotnet restore PeekScope.csproj -p:Configuration=${{ matrix.configuration }}
 
       - name: Build (${{ matrix.name }})
-        run: dotnet build HoverView.csproj -c ${{ matrix.configuration }} --no-restore -warnaserror
+        run: dotnet build PeekScope.csproj -c ${{ matrix.configuration }} --no-restore -warnaserror
 
       - name: Upload artifact (${{ matrix.name }})
         uses: actions/upload-artifact@v4
         with:
-          name: HoverView-${{ matrix.name }}
+          name: PeekScope-${{ matrix.name }}
           path: bin/${{ matrix.configuration }}/net8.0-windows/
           if-no-files-found: error

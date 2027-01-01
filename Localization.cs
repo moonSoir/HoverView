@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Resources;
 using System.Threading;
 
-namespace HoverView;
+namespace PeekScope;
 
 public static class Localization
 {
@@ -14,14 +14,14 @@ public static class Localization
         Thread.CurrentThread.CurrentUICulture = culture;
         Thread.CurrentThread.CurrentCulture = culture;
 
-        _resourceManager = new ResourceManager("HoverView.Resources.Strings", typeof(Localization).Assembly);
+        _resourceManager = new ResourceManager("PeekScope.Resources.Strings", typeof(Localization).Assembly);
     }
 
     public static string Get(string key)
     {
         if (_resourceManager == null)
         {
-            _resourceManager = new ResourceManager("HoverView.Resources.Strings", typeof(Localization).Assembly);
+            _resourceManager = new ResourceManager("PeekScope.Resources.Strings", typeof(Localization).Assembly);
         }
         return _resourceManager.GetString(key) ?? key;
     }
@@ -32,6 +32,12 @@ public static class Localization
     public static string TabFormats => Get("TabFormats");
     public static string TabSound => Get("TabSound");
     public static string TabSystem => Get("TabSystem");
+    public static string TabHotkeys => Get("TabHotkeys");
+    public static string PinHotkey => Get("PinHotkey");
+    public static string PinHotkeyHint => Get("PinHotkeyHint");
+    public static string PinAlwaysOnTop => Get("PinAlwaysOnTop");
+    public static string Reset => Get("Reset");
+    public static string UnpinTooltip => Get("UnpinTooltip");
     public static string TabAbout => Get("TabAbout");
     public static string Close => Get("Close");
     public static string Save => Get("Save");
@@ -70,6 +76,11 @@ public static class Localization
     public static string VideoNoSound => Get("VideoNoSound");
     public static string Startup => Get("Startup");
     public static string AutoStart => Get("AutoStart");
+    public static string ExplorerSection => Get("ExplorerSection");
+    public static string ShowFileExtensions => Get("ShowFileExtensions");
+    public static string FileExtensionsShown => Get("FileExtensionsShown");
+    public static string FileExtensionsHidden => Get("FileExtensionsHidden");
+    public static string FileExtensionsEnableFailed => Get("FileExtensionsEnableFailed");
     public static string FullScreenApps => Get("FullScreenApps");
     public static string PauseOnFullScreen => Get("PauseOnFullScreen");
     public static string Mode => Get("Mode");

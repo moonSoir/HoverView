@@ -27,7 +27,7 @@ using MdTable = Markdig.Extensions.Tables.Table;
 using MdTableRow = Markdig.Extensions.Tables.TableRow;
 using MdTableCell = Markdig.Extensions.Tables.TableCell;
 
-namespace HoverView.UI;
+namespace PeekScope.UI;
 
 /// <summary>
 /// Рендер Markdown (Markdig) в WPF FlowDocument в тёмной теме окна предпросмотра.

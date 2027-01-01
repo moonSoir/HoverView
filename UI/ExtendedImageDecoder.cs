@@ -6,7 +6,7 @@ using System.Threading;
 using System.Windows.Media.Imaging;
 using ImageMagick;
 
-namespace HoverView.UI;
+namespace PeekScope.UI;
 
 /// <summary>
 /// Декодирование дополнительных форматов изображений через Magick.NET

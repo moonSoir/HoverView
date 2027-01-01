@@ -42,11 +42,17 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
 
-  <data name="SettingsTitle" xml:space="preserve"><value>HoverView Settings</value></data>
+  <data name="SettingsTitle" xml:space="preserve"><value>PeekScope Settings</value></data>
   <data name="TabAppearance" xml:space="preserve"><value>Appearance</value></data>
   <data name="TabFormats" xml:space="preserve"><value>Formats &amp; Size</value></data>
   <data name="TabSound" xml:space="preserve"><value>Sound</value></data>
   <data name="TabSystem" xml:space="preserve"><value>System</value></data>
+  <data name="TabHotkeys" xml:space="preserve"><value>Hotkeys</value></data>
+  <data name="PinHotkey" xml:space="preserve"><value>Pin preview hotkey:</value></data>
+  <data name="PinHotkeyHint" xml:space="preserve"><value>Click the field and press a combination with Ctrl/Alt/Shift (e.g. Ctrl+Alt+P).</value></data>
+  <data name="PinAlwaysOnTop" xml:space="preserve"><value>Pinned window always on top</value></data>
+  <data name="Reset" xml:space="preserve"><value>Reset</value></data>
+  <data name="UnpinTooltip" xml:space="preserve"><value>Unpin</value></data>
   <data name="TabAbout" xml:space="preserve"><value>About</value></data>
   <data name="Close" xml:space="preserve"><value>Close</value></data>
   <data name="Save" xml:space="preserve"><value>Save</value></data>
@@ -87,6 +93,11 @@
   <data name="VideoNoSound" xml:space="preserve"><value>Video is played with sound.</value></data>
 
   <data name="Startup" xml:space="preserve"><value>Application startup</value></data>
+  <data name="ExplorerSection" xml:space="preserve"><value>Explorer</value></data>
+  <data name="ShowFileExtensions" xml:space="preserve"><value>Show file extensions</value></data>
+  <data name="FileExtensionsShown" xml:space="preserve"><value>File extensions: shown</value></data>
+  <data name="FileExtensionsHidden" xml:space="preserve"><value>File extensions: hidden</value></data>
+  <data name="FileExtensionsEnableFailed" xml:space="preserve"><value>Failed to change Explorer setting</value></data>
   <data name="AutoStart" xml:space="preserve"><value>Run at Windows startup</value></data>
   <data name="FullScreenApps" xml:space="preserve"><value>Full-screen applications</value></data>
   <data name="PauseOnFullScreen" xml:space="preserve"><value>Slow down polling on full-screen apps</value></data>
@@ -111,6 +122,7 @@
     <data name="InfoFiles" xml:space="preserve"><value>Files:</value></data>
     <data name="InfoTextTruncated" xml:space="preserve"><value>... (file truncated for preview)</value></data>
     <data name="InfoTextTooLarge" xml:space="preserve"><value>File too large for preview ({0} KB).\nMaximum: {1} MB.</value></data>
+    <data name="InfoFileTooLarge" xml:space="preserve"><value>File too large for preview ({0:0.#} MB).\nMaximum: {1} MB (change in settings).</value></data>
     <data name="InfoArchiveTruncated" xml:space="preserve"><value>... (showing first {0} entries)</value></data>
     <data name="SizeByte" xml:space="preserve"><value>B</value></data>
     <data name="SizeKb" xml:space="preserve"><value>KB</value></data>
@@ -119,7 +131,7 @@
     <data name="SizeTb" xml:space="preserve"><value>TB</value></data>
     <data name="TraySettings" xml:space="preserve"><value>Settings...</value></data>
     <data name="TrayExit" xml:space="preserve"><value>Exit</value></data>
-    <data name="TrayTooltip" xml:space="preserve"><value>HoverView - File Preview</value></data>
+    <data name="TrayTooltip" xml:space="preserve"><value>PeekScope - File Preview</value></data>
 
     <data name="AudioPlaying" xml:space="preserve"><value>Playing</value></data>
     <data name="AudioPaused" xml:space="preserve"><value>Paused</value></data>

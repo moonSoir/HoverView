@@ -42,11 +42,17 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   
-  <data name="SettingsTitle" xml:space="preserve"><value>Настройки HoverView</value></data>
+  <data name="SettingsTitle" xml:space="preserve"><value>Настройки PeekScope</value></data>
   <data name="TabAppearance" xml:space="preserve"><value>Внешний вид</value></data>
   <data name="TabFormats" xml:space="preserve"><value>Форматы и размер</value></data>
   <data name="TabSound" xml:space="preserve"><value>Звук</value></data>
   <data name="TabSystem" xml:space="preserve"><value>Система</value></data>
+  <data name="TabHotkeys" xml:space="preserve"><value>Горячие клавиши</value></data>
+  <data name="PinHotkey" xml:space="preserve"><value>Клавиша закрепления предпросмотра:</value></data>
+  <data name="PinHotkeyHint" xml:space="preserve"><value>Нажмите поле и введите сочетание с Ctrl/Alt/Shift (например, Ctrl+Alt+P).</value></data>
+  <data name="PinAlwaysOnTop" xml:space="preserve"><value>Закреплённое окно всегда поверх всех окон</value></data>
+  <data name="Reset" xml:space="preserve"><value>Сбросить</value></data>
+  <data name="UnpinTooltip" xml:space="preserve"><value>Открепить</value></data>
   <data name="TabAbout" xml:space="preserve"><value>О программе</value></data>
   <data name="Close" xml:space="preserve"><value>Закрыть</value></data>
   <data name="Save" xml:space="preserve"><value>Сохранить</value></data>
@@ -87,6 +93,11 @@
   <data name="VideoNoSound" xml:space="preserve"><value>Видео воспроизводится со звуком.</value></data>
 
   <data name="Startup" xml:space="preserve"><value>Запуск приложения</value></data>
+  <data name="ExplorerSection" xml:space="preserve"><value>Проводник</value></data>
+  <data name="ShowFileExtensions" xml:space="preserve"><value>Показать расширения файлов</value></data>
+  <data name="FileExtensionsShown" xml:space="preserve"><value>Расширения файлов: показаны</value></data>
+  <data name="FileExtensionsHidden" xml:space="preserve"><value>Расширения файлов: скрыты</value></data>
+  <data name="FileExtensionsEnableFailed" xml:space="preserve"><value>Не удалось изменить настройку Проводника</value></data>
   <data name="AutoStart" xml:space="preserve"><value>Запускать при старте Windows</value></data>
   <data name="FullScreenApps" xml:space="preserve"><value>Полноэкранные приложения</value></data>
   <data name="PauseOnFullScreen" xml:space="preserve"><value>Замедлять опрос при полноэкранных приложениях</value></data>
@@ -111,6 +122,7 @@
     <data name="InfoFiles" xml:space="preserve"><value>Файлов:</value></data>
     <data name="InfoTextTruncated" xml:space="preserve"><value>... (файл обрезан для предпросмотра)</value></data>
     <data name="InfoTextTooLarge" xml:space="preserve"><value>Файл слишком большой для предпросмотра ({0} КБ).\nМаксимум: {1} МБ.</value></data>
+    <data name="InfoFileTooLarge" xml:space="preserve"><value>Файл слишком большой для предпросмотра ({0:0.#} МБ).\nМаксимум: {1} МБ (измените в настройках).</value></data>
     <data name="InfoArchiveTruncated" xml:space="preserve"><value>... (показаны первые {0} записей)</value></data>
     <data name="SizeByte" xml:space="preserve"><value>Б</value></data>
     <data name="SizeKb" xml:space="preserve"><value>КБ</value></data>
@@ -119,7 +131,7 @@
     <data name="SizeTb" xml:space="preserve"><value>ТБ</value></data>
     <data name="TraySettings" xml:space="preserve"><value>Настройки...</value></data>
     <data name="TrayExit" xml:space="preserve"><value>Выход</value></data>
-    <data name="TrayTooltip" xml:space="preserve"><value>HoverView - Предпросмотр файлов</value></data>
+    <data name="TrayTooltip" xml:space="preserve"><value>PeekScope - Предпросмотр файлов</value></data>
 
     <data name="AudioPlaying" xml:space="preserve"><value>Воспроизведение</value></data>
     <data name="AudioPaused" xml:space="preserve"><value>Пауза</value></data>

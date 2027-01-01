@@ -1,7 +1,7 @@
 
-# HoverView
+# PeekScope
 
-**HoverView** is a lightweight utility for Windows 10/11 that shows file previews directly in Explorer when you hover over a file. No need to open a file to see what's inside — just hover your cursor over it.
+**PeekScope** is a lightweight utility for Windows 10/11 that shows file previews directly in Explorer when you hover over a file. No need to open a file to see what's inside — just hover your cursor over it.
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-blue)
 ![.NET](https://img.shields.io/badge/.NET-8.0-purple)
@@ -35,6 +35,8 @@
   - Full-screen app behavior settings (for performance optimization).
 - **Tray Icon** with quick access to settings and exit.
 - **Window Hold** for text files and archives: hovering over the preview window keeps it visible, allowing you to scroll through text or the archive tree.
+- **Pin preview** with a hotkey (default `Ctrl+Alt+P`, configurable on the Hotkeys tab): the window stops hiding automatically, gets a title bar with the file name, can be dragged by the title bar and closed with the Unpin button. "Always on top" behavior is configurable (default: until you switch to another application). Pinned videos get playback controls: Play/Pause, timecode and seeking.
+- A button in settings (System tab → Explorer) to enable file extension display in Explorer.
 
 ---
 
@@ -48,8 +50,8 @@
 ### Build from Source
 1. Clone the repository:
    ```bash
-   git clone https://github.com/moonsoir/HoverView.git
-   cd HoverView
+   git clone https://github.com/moonsoir/PeekScope.git
+   cd PeekScope
    ```
 2. Build the project (standard lightweight build):
    ```bash
@@ -62,19 +64,19 @@
 3. Run the executable from `bin\Release\net8.0-windows\` (or `bin\Release-Extended\net8.0-windows\`).
 
 ### Pre-built Binaries
-You can find ready-to-use `.exe` files in the [Releases](https://github.com/moonsoir/HoverView/releases) section.
+You can find ready-to-use `.exe` files in the [Releases](https://github.com/moonsoir/PeekScope/releases) section.
 
 ---
 
 ## 🛠 Usage
 
-1. Launch `HoverView.exe`. The program will minimize to the system tray (near the clock).
+1. Launch `PeekScope.exe`. The program will minimize to the system tray (near the clock).
 2. Open Windows Explorer and hover over a file.
 3. After the configured delay (300 ms by default), the preview window will appear.
 4. To change settings, right-click the tray icon and select **"Settings..."**.
 
 ### Settings
-All parameters are saved in `%AppData%\HoverView\settings.json` and applied automatically.
+All parameters are saved in `%AppData%\PeekScope\settings.json` and applied automatically.
 
 ---
 

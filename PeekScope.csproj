@@ -3,7 +3,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
-    <RootNamespace>HoverView</RootNamespace>
+    <RootNamespace>PeekScope</RootNamespace>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
@@ -15,7 +15,7 @@
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
 
     <Company>zes / moonSoir</Company>
-    <Product>HoverView</Product>
+    <Product>PeekScope</Product>
     <Copyright>Copyright © 2026 zes / moonSoir.</Copyright>
     <Description>Утилита для предпросмотра файлов при наведении в Проводнике Windows.</Description>
     <Version>1.2.1</Version>

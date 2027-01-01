@@ -55,7 +55,7 @@ Desktop.ini
 # ----------------------
 # Local user files (не коммитим локальные настройки)
 # ----------------------
-# settings.json хранится в %AppData%\HoverView, но на всякий случай
+# settings.json хранится в %AppData%\PeekScope, но на всякий случай
 settings.json
 *.local.json
 
