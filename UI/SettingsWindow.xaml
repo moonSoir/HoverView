@@ -33,8 +33,22 @@
                               Margin="0,0,0,10"/>
                     <CheckBox x:Name="ChkUseMinimalFrame" 
                               Content="{x:Static loc:Localization.UseMinimalFrame}" 
+                              Margin="0,0,0,15"/>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,15">
+                        <TextBlock Text="{x:Static loc:Localization.Theme}" VerticalAlignment="Center" Width="120"/>
+                        <ComboBox x:Name="CmbTheme" Width="150">
+                            <ComboBoxItem Content="{x:Static loc:Localization.ThemeSystem}" Tag="0"/>
+                            <ComboBoxItem Content="{x:Static loc:Localization.ThemeDark}" Tag="1"/>
+                            <ComboBoxItem Content="{x:Static loc:Localization.ThemeLight}" Tag="2"/>
+                        </ComboBox>
+                    </StackPanel>
+
+                    <TextBlock Text="{x:Static loc:Localization.TextSection}" FontWeight="Bold" Margin="0,0,0,10"/>
+                    <CheckBox x:Name="ChkWordWrapText"
+                              Content="{x:Static loc:Localization.WordWrapText}"
                               Margin="0,0,0,20"/>
-                    
+
                     <TextBlock Text="{x:Static loc:Localization.Delays}" FontWeight="Bold" Margin="0,0,0,10"/>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                         <TextBlock Text="{x:Static loc:Localization.HoverDelay}" VerticalAlignment="Center" Width="120"/>
@@ -94,10 +108,6 @@
                         <TextBlock Text="{x:Static loc:Localization.MaxArchivePreviewSize}" FontWeight="Bold" Margin="0,0,0,5"/>
                         <TextBox x:Name="TxtArchivePreviewMaxSize" Width="100" HorizontalAlignment="Left" TextAlignment="Center" Margin="0,0,0,15"/>
 
-                        <CheckBox x:Name="ChkArchiveFolderPreview"
-                                  Content="{x:Static loc:Localization.ArchiveFolderPreview}"
-                                  Margin="0,0,0,15"/>
-
                         <TextBlock Text="{x:Static loc:Localization.MaxArchiveEntries}" FontWeight="Bold" Margin="0,0,0,5"/>
                         <TextBox x:Name="TxtMaxArchiveEntries" Width="100" HorizontalAlignment="Left" TextAlignment="Center" Margin="0,0,0,15"/>
 
@@ -155,7 +165,10 @@
                     <TextBlock x:Name="TxtExtensionsStatus" Margin="0,0,0,6"/>
                     <Button x:Name="BtnShowExtensions" Content="{x:Static loc:Localization.ShowFileExtensions}"
                             Width="230" Height="28" HorizontalAlignment="Left"
-                            Click="BtnShowExtensions_Click" Margin="0,0,0,20"/>
+                            Click="BtnShowExtensions_Click" Margin="0,0,0,12"/>
+                    <CheckBox x:Name="ChkPreviewDesktop"
+                              Content="{x:Static loc:Localization.PreviewDesktop}"
+                              Margin="0,0,0,20"/>
 
                     <TextBlock Text="{x:Static loc:Localization.FullScreenApps}" FontWeight="Bold" Margin="0,0,0,10"/>
                     <CheckBox x:Name="ChkPauseOnFullScreenApp" 
@@ -170,12 +183,23 @@
                     </StackPanel>
                     
                     <TextBlock Text="{x:Static loc:Localization.Language}" FontWeight="Bold" Margin="0,0,0,10"/>
-                    <StackPanel Orientation="Horizontal">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,20">
                         <TextBlock Text="{x:Static loc:Localization.Language}" VerticalAlignment="Center" Width="60"/>
                         <ComboBox x:Name="CmbLanguage" Width="150">
                             <ComboBoxItem Content="Русский" Tag="ru"/>
                             <ComboBoxItem Content="English" Tag="en"/>
                         </ComboBox>
+                    </StackPanel>
+
+                    <TextBlock Text="{x:Static loc:Localization.LoggingSection}" FontWeight="Bold" Margin="0,0,0,10"/>
+                    <CheckBox x:Name="ChkLogErrorsToFile"
+                              Content="{x:Static loc:Localization.LogErrorsToFile}"
+                              Margin="0,0,0,8"/>
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="BtnOpenLogsFolder" Content="{x:Static loc:Localization.OpenLogsFolder}"
+                                Height="28" Width="180" Click="BtnOpenLogsFolder_Click"/>
+                        <Button x:Name="BtnClearLog" Content="{x:Static loc:Localization.ClearLog}"
+                                Height="28" Width="140" Margin="8,0,0,0" Click="BtnClearLog_Click"/>
                     </StackPanel>
                 </StackPanel>
             </TabItem>
@@ -209,6 +233,12 @@
                     <TextBlock x:Name="TxtAuthor" Margin="0,10,0,5"/>
                     <TextBlock x:Name="TxtGitHub" Foreground="DodgerBlue" TextDecorations="Underline" 
                                Cursor="Hand" MouseLeftButtonDown="TxtGitHub_MouseLeftButtonDown"/>
+
+                    <TextBlock Text="{x:Static loc:Localization.AboutUpdateTitle}" FontWeight="Bold" Margin="0,20,0,10"/>
+                    <Button x:Name="BtnCheckUpdates" Content="{x:Static loc:Localization.UpdateCheck}"
+                            Height="28" Width="180" HorizontalAlignment="Left" Click="BtnCheckUpdates_Click"/>
+                    <TextBlock x:Name="TxtUpdateStatus" Margin="0,8,0,0" TextWrapping="Wrap"
+                               Foreground="DimGray"/>
                 </StackPanel>
             </TabItem>
 

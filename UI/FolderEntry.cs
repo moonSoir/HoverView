@@ -21,6 +21,7 @@ public sealed class FolderEntry
     public string DisplayName { get; init; } = "";
     public string SizeText { get; init; } = "";
     public string ModifiedText { get; init; } = "";
+    public DateTime Modified { get; init; }
     public string? ArchivePath { get; init; }
     public string? ArchiveEntryKey { get; init; }
     public ImageSource? Icon { get; init; }

@@ -73,7 +73,6 @@ public static class Localization
     public static string EnableSyntaxHighlighting => Get("EnableSyntaxHighlighting");
     public static string MaxFileSize => Get("MaxFileSize");
     public static string MaxArchivePreviewSize => Get("MaxArchivePreviewSize");
-    public static string ArchiveFolderPreview => Get("ArchiveFolderPreview");
     public static string MaxArchiveEntries => Get("MaxArchiveEntries");
     public static string MaxTextLines => Get("MaxTextLines");
     public static string CacheSizeCount => Get("CacheSizeCount");
@@ -125,4 +124,43 @@ public static class Localization
     public static string ErrorMaxCacheSizeMb => Get("ErrorMaxCacheSizeMb");
     public static string ErrorAutoStartTitle => Get("ErrorAutoStartTitle");
     public static string ErrorAutoStartMessage => Get("ErrorAutoStartMessage");
+
+    // 2.0
+    public static string LoggingSection => Get("LoggingSection");
+    public static string LogErrorsToFile => Get("LogErrorsToFile");
+    public static string OpenLogsFolder => Get("OpenLogsFolder");
+    public static string ClearLog => Get("ClearLog");
+    public static string LogCleared => Get("LogCleared");
+    public static string Theme => Get("Theme");
+    public static string ThemeSystem => Get("ThemeSystem");
+    public static string ThemeDark => Get("ThemeDark");
+    public static string ThemeLight => Get("ThemeLight");
+    public static string TextSection => Get("TextSection");
+    public static string WordWrapText => Get("WordWrapText");
+    public static string FolderSortName => Get("FolderSortName");
+    public static string FolderSortModified => Get("FolderSortModified");
+    public static string FolderSortSize => Get("FolderSortSize");
+    public static string FolderFilterHint => Get("FolderFilterHint");
+    public static string ShowInExplorer => Get("ShowInExplorer");
+    public static string CloseAllPinned => Get("CloseAllPinned");
+    public static string Extract => Get("Extract");
+    public static string ExtractDialogTitle => Get("ExtractDialogTitle");
+    public static string ExtractDone => Get("ExtractDone");
+    public static string UpdateCheck => Get("UpdateCheck");
+    public static string UpdateChecking => Get("UpdateChecking");
+    public static string UpdateLatest => Get("UpdateLatest");
+    public static string UpdateAvailable => Get("UpdateAvailable");
+    public static string UpdateError => Get("UpdateError");
+    public static string AboutUpdateTitle => Get("AboutUpdateTitle");
+    public static string VideoSpeed => Get("VideoSpeed");
+    public static string VideoMute => Get("VideoMute");
+    public static string InfoModified => Get("InfoModified");
+    public static string DocFitPage => Get("DocFitPage");
+    public static string DocFitWidth => Get("DocFitWidth");
+    public static string DocPrevPage => Get("DocPrevPage");
+    public static string DocNextPage => Get("DocNextPage");
+    public static string DocPageLabel => Get("DocPageLabel");
+    public static string AudioUnknown => Get("AudioUnknown");
+    public static string Open => Get("Open");
+    public static string PreviewDesktop => Get("PreviewDesktop");
 }

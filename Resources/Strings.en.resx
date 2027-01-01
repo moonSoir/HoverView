@@ -89,7 +89,7 @@
   <data name="EnableSyntaxHighlighting" xml:space="preserve"><value>Syntax highlighting</value></data>
   <data name="MaxFileSize" xml:space="preserve"><value>Max file size (MB, 0 = unlimited)</value></data>
   <data name="MaxArchivePreviewSize" xml:space="preserve"><value>Max file size from archive (MB, 0 = unlimited)</value></data>
-  <data name="ArchiveFolderPreview" xml:space="preserve"><value>Preview folders inside archives on hover</value></data>
+
   <data name="MaxArchiveEntries" xml:space="preserve"><value>Max archive entries (0 = unlimited)</value></data>
   <data name="MaxTextLines" xml:space="preserve"><value>Max text lines (0 = unlimited)</value></data>
   <data name="CacheSizeCount" xml:space="preserve"><value>Image cache size (count)</value></data>
@@ -168,4 +168,42 @@
 
     <data name="ErrorAutoStartTitle" xml:space="preserve"><value>Error</value></data>
     <data name="ErrorAutoStartMessage" xml:space="preserve"><value>Auto-start configuration error: {0}</value></data>
+
+    <data name="LoggingSection" xml:space="preserve"><value>Logging</value></data>
+    <data name="LogErrorsToFile" xml:space="preserve"><value>Write errors to log file</value></data>
+    <data name="OpenLogsFolder" xml:space="preserve"><value>Open logs folder</value></data>
+    <data name="ClearLog" xml:space="preserve"><value>Clear log</value></data>
+    <data name="LogCleared" xml:space="preserve"><value>Log cleared</value></data>
+    <data name="Theme" xml:space="preserve"><value>Preview theme</value></data>
+    <data name="ThemeSystem" xml:space="preserve"><value>System</value></data>
+    <data name="ThemeDark" xml:space="preserve"><value>Dark</value></data>
+    <data name="ThemeLight" xml:space="preserve"><value>Light</value></data>
+    <data name="TextSection" xml:space="preserve"><value>Text &amp; Code</value></data>
+    <data name="WordWrapText" xml:space="preserve"><value>Word wrap in text and code</value></data>
+    <data name="FolderSortName" xml:space="preserve"><value>Name</value></data>
+    <data name="FolderSortModified" xml:space="preserve"><value>Date</value></data>
+    <data name="FolderSortSize" xml:space="preserve"><value>Size</value></data>
+    <data name="FolderFilterHint" xml:space="preserve"><value>Filter...</value></data>
+    <data name="ShowInExplorer" xml:space="preserve"><value>Show in Explorer</value></data>
+    <data name="CloseAllPinned" xml:space="preserve"><value>Close all pinned</value></data>
+    <data name="Extract" xml:space="preserve"><value>Extract...</value></data>
+    <data name="ExtractDialogTitle" xml:space="preserve"><value>Save file from archive</value></data>
+    <data name="ExtractDone" xml:space="preserve"><value>File extracted: {0}</value></data>
+    <data name="UpdateCheck" xml:space="preserve"><value>Check for updates</value></data>
+    <data name="UpdateChecking" xml:space="preserve"><value>Checking...</value></data>
+    <data name="UpdateLatest" xml:space="preserve"><value>You have the latest version ({0}).</value></data>
+    <data name="UpdateAvailable" xml:space="preserve"><value>New version {0} is available (you have {1}). Open release page?</value></data>
+    <data name="UpdateError" xml:space="preserve"><value>Failed to check for updates: {0}</value></data>
+    <data name="AboutUpdateTitle" xml:space="preserve"><value>Updates</value></data>
+    <data name="VideoSpeed" xml:space="preserve"><value>Speed</value></data>
+    <data name="VideoMute" xml:space="preserve"><value>Mute</value></data>
+    <data name="InfoModified" xml:space="preserve"><value>Modified</value></data>
+    <data name="DocFitPage" xml:space="preserve"><value>Fit page</value></data>
+    <data name="DocFitWidth" xml:space="preserve"><value>Fit width</value></data>
+    <data name="DocPrevPage" xml:space="preserve"><value>Previous page</value></data>
+    <data name="DocNextPage" xml:space="preserve"><value>Next page</value></data>
+    <data name="DocPageLabel" xml:space="preserve"><value>Page {0} / {1}</value></data>
+    <data name="AudioUnknown" xml:space="preserve"><value>Unknown</value></data>
+    <data name="Open" xml:space="preserve"><value>Open</value></data>
+    <data name="PreviewDesktop" xml:space="preserve"><value>Preview files on the desktop</value></data>
 </root>

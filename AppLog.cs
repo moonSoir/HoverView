@@ -7,6 +7,7 @@ namespace PeekScope;
 /// <summary>
 /// Минимальное логирование ошибок в %AppData%\PeekScope\logs\peekscope.log.
 /// Ограничения для снижения износа SSD: не чаще одной записи в 5 минут и файл не больше 256 КБ.
+/// Запись полностью отключается настройкой LogErrorsToFile.
 /// </summary>
 public static class AppLog
 {
@@ -15,12 +16,22 @@ public static class AppLog
     private const long MaxLogBytes = 256 * 1024;
     private static readonly TimeSpan MinInterval = TimeSpan.FromMinutes(5);
 
-    private static string LogDir => Path.Combine(
+    public static string LogDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PeekScope", "logs");
-    private static string LogPath => Path.Combine(LogDir, "peekscope.log");
+    private static string LogPath => Path.Combine(LogDirectory, "peekscope.log");
+
+    public static bool IsEnabled
+    {
+        get
+        {
+            try { return SettingsManager.Current.LogErrorsToFile; }
+            catch { return true; }
+        }
+    }
 
     public static void Error(string context, Exception? ex = null, string? message = null)
     {
+        if (!IsEnabled) return;
         try
         {
             var now = DateTime.UtcNow;
@@ -28,7 +39,7 @@ public static class AppLog
             {
                 if (now - _lastWriteUtc < MinInterval) return;
                 _lastWriteUtc = now;
-                Directory.CreateDirectory(LogDir);
+                Directory.CreateDirectory(LogDirectory);
                 if (File.Exists(LogPath) && new FileInfo(LogPath).Length > MaxLogBytes)
                 {
                     string old = LogPath + ".old";
@@ -50,5 +61,20 @@ public static class AppLog
             }
         }
         catch { }
+    }
+
+    public static bool Clear()
+    {
+        try
+        {
+            lock (Lock)
+            {
+                if (File.Exists(LogPath)) File.Delete(LogPath);
+                string old = LogPath + ".old";
+                if (File.Exists(old)) File.Delete(old);
+            }
+            return true;
+        }
+        catch { return false; }
     }
 }

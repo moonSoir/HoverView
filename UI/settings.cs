@@ -12,6 +12,13 @@ public enum FullScreenCheckMode
     AllFullScreen = 1  // Все программы, считающиеся полноэкранными (включая QUNS_BUSY)
 }
 
+public enum AppTheme
+{
+    System = 0,
+    Dark = 1,
+    Light = 2
+}
+
 public class AppSettings
 {
     public double WindowWidth { get; set; } = 600;
@@ -24,6 +31,10 @@ public class AppSettings
 
     public bool AutoSizeToContent { get; set; } = false;
     public bool UseMinimalFrame { get; set; } = false;
+    public AppTheme Theme { get; set; } = AppTheme.System;
+    public bool WordWrapText { get; set; } = true;
+    public bool LogErrorsToFile { get; set; } = true;
+    public bool PreviewDesktop { get; set; } = false;
 
     public string Language { get; set; } = "en"; // "ru" или "en"
 
@@ -73,7 +84,9 @@ public class AppSettings
         ".cs", ".cpp", ".h", ".py", ".pyw", ".rpy", ".js", ".html", ".htm", ".xhtml", ".css",
         ".ts", ".tsx", ".go", ".rs", ".rb", ".sh", ".bash", ".kt", ".kts", ".swift", ".lua",
         ".yaml", ".yml", ".toml", ".dockerfile", ".scala", ".dart", ".pl", ".pm", ".hs",
-        ".groovy", ".bat", ".cmd", ".vue", ".svelte"
+        ".groovy", ".gradle", ".bat", ".cmd", ".vue", ".svelte",
+        ".srt", ".vtt", ".ass", ".ssa", ".nfo", ".properties", ".env", ".editorconfig",
+        ".gitignore", ".gitattributes", ".conf", ".cfg", ".sql", ".ps1", ".psm1", ".java"
     };
     public List<string> DocumentFormats { get; set; } = new()
     {
@@ -92,7 +105,6 @@ public class AppSettings
 
     public int MaxFileSizeMb { get; set; } = 1000;
     public int ArchivePreviewMaxSizeMb { get; set; } = 100;
-    public bool ArchiveFolderPreview { get; set; } = true;
     public int AudioVolume { get; set; } = 50;
     public int VideoVolume { get; set; } = 50;
 
@@ -107,7 +119,7 @@ public class AppSettings
     /// <summary>Версия схемы настроек — используется для мягкой миграции новых форматов по умолчанию.</summary>
     public int SchemaVersion { get; set; } = 0;
     
-    private string _version = "1.6.0";
+    private string _version = "2.0.0";
     public string Version 
     { 
         get => _version;
@@ -116,7 +128,7 @@ public class AppSettings
             if (Regex.IsMatch(value, @"^\d+\.\d+\.\d+$"))
                 _version = value;
             else
-                _version = "1.6.0";
+                _version = "2.0.0";
         }
     }
 }
@@ -181,9 +193,10 @@ public static class SettingsManager
         if (s.AudioVolume < 0 || s.AudioVolume > 100) s.AudioVolume = defaults.AudioVolume;
         if (s.VideoVolume < 0 || s.VideoVolume > 100) s.VideoVolume = defaults.VideoVolume;
         if (!Enum.IsDefined(typeof(FullScreenCheckMode), s.FullScreenMode)) s.FullScreenMode = defaults.FullScreenMode;
+        if (!Enum.IsDefined(typeof(AppTheme), s.Theme)) s.Theme = defaults.Theme;
 
         // Мягкая миграция: добавляем новые форматы по умолчанию, не удаляя пользовательские.
-        const int currentSchemaVersion = 3;
+        const int currentSchemaVersion = 4;
         if (s.SchemaVersion < currentSchemaVersion)
         {
             MergeLists(s.ImageFormats, defaults.ImageFormats);

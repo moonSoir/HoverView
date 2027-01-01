@@ -89,7 +89,7 @@
   <data name="EnableSyntaxHighlighting" xml:space="preserve"><value>Подсветка синтаксиса</value></data>
   <data name="MaxFileSize" xml:space="preserve"><value>Максимальный размер файла (МБ, 0 = без ограничений)</value></data>
   <data name="MaxArchivePreviewSize" xml:space="preserve"><value>Максимальный размер файла из архива (МБ, 0 = без ограничений)</value></data>
-  <data name="ArchiveFolderPreview" xml:space="preserve"><value>Показывать предпросмотр папок внутри архивов при наведении</value></data>
+
   <data name="MaxArchiveEntries" xml:space="preserve"><value>Максимум записей в архиве (0 = без ограничений)</value></data>
   <data name="MaxTextLines" xml:space="preserve"><value>Максимум строк текста (0 = без ограничений)</value></data>
   <data name="CacheSizeCount" xml:space="preserve"><value>Размер кэша изображений (шт.)</value></data>
@@ -168,4 +168,42 @@
 
     <data name="ErrorAutoStartTitle" xml:space="preserve"><value>Ошибка</value></data>
     <data name="ErrorAutoStartMessage" xml:space="preserve"><value>Ошибка настройки автозапуска: {0}</value></data>
+
+    <data name="LoggingSection" xml:space="preserve"><value>Логирование</value></data>
+    <data name="LogErrorsToFile" xml:space="preserve"><value>Записывать ошибки в лог-файл</value></data>
+    <data name="OpenLogsFolder" xml:space="preserve"><value>Открыть папку логов</value></data>
+    <data name="ClearLog" xml:space="preserve"><value>Очистить лог</value></data>
+    <data name="LogCleared" xml:space="preserve"><value>Лог очищен</value></data>
+    <data name="Theme" xml:space="preserve"><value>Тема предпросмотра</value></data>
+    <data name="ThemeSystem" xml:space="preserve"><value>Системная</value></data>
+    <data name="ThemeDark" xml:space="preserve"><value>Тёмная</value></data>
+    <data name="ThemeLight" xml:space="preserve"><value>Светлая</value></data>
+    <data name="TextSection" xml:space="preserve"><value>Текст и код</value></data>
+    <data name="WordWrapText" xml:space="preserve"><value>Перенос строк в тексте и коде</value></data>
+    <data name="FolderSortName" xml:space="preserve"><value>Имя</value></data>
+    <data name="FolderSortModified" xml:space="preserve"><value>Дата</value></data>
+    <data name="FolderSortSize" xml:space="preserve"><value>Размер</value></data>
+    <data name="FolderFilterHint" xml:space="preserve"><value>Фильтр...</value></data>
+    <data name="ShowInExplorer" xml:space="preserve"><value>Показать в Проводнике</value></data>
+    <data name="CloseAllPinned" xml:space="preserve"><value>Закрыть все закреплённые</value></data>
+    <data name="Extract" xml:space="preserve"><value>Извлечь...</value></data>
+    <data name="ExtractDialogTitle" xml:space="preserve"><value>Сохранить файл из архива</value></data>
+    <data name="ExtractDone" xml:space="preserve"><value>Файл извлечён: {0}</value></data>
+    <data name="UpdateCheck" xml:space="preserve"><value>Проверить обновления</value></data>
+    <data name="UpdateChecking" xml:space="preserve"><value>Проверка...</value></data>
+    <data name="UpdateLatest" xml:space="preserve"><value>У вас последняя версия ({0}).</value></data>
+    <data name="UpdateAvailable" xml:space="preserve"><value>Доступна новая версия {0} (у вас {1}). Открыть страницу релиза?</value></data>
+    <data name="UpdateError" xml:space="preserve"><value>Не удалось проверить обновления: {0}</value></data>
+    <data name="AboutUpdateTitle" xml:space="preserve"><value>Обновления</value></data>
+    <data name="VideoSpeed" xml:space="preserve"><value>Скорость</value></data>
+    <data name="VideoMute" xml:space="preserve"><value>Без звука</value></data>
+    <data name="InfoModified" xml:space="preserve"><value>Изменён</value></data>
+    <data name="DocFitPage" xml:space="preserve"><value>По странице</value></data>
+    <data name="DocFitWidth" xml:space="preserve"><value>По ширине</value></data>
+    <data name="DocPrevPage" xml:space="preserve"><value>Предыдущая страница</value></data>
+    <data name="DocNextPage" xml:space="preserve"><value>Следующая страница</value></data>
+    <data name="DocPageLabel" xml:space="preserve"><value>Стр. {0} / {1}</value></data>
+    <data name="AudioUnknown" xml:space="preserve"><value>Неизвестно</value></data>
+    <data name="Open" xml:space="preserve"><value>Открыть</value></data>
+    <data name="PreviewDesktop" xml:space="preserve"><value>Предпросмотр файлов на рабочем столе</value></data>
 </root>

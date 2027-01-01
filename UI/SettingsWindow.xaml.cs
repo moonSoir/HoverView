@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows;
@@ -50,6 +51,10 @@ public partial class SettingsWindow : Window
 
         ChkAutoSizeToContent.IsChecked = s.AutoSizeToContent;
         ChkUseMinimalFrame.IsChecked = s.UseMinimalFrame;
+        CmbTheme.SelectedIndex = (int)s.Theme;
+        ChkWordWrapText.IsChecked = s.WordWrapText;
+        ChkLogErrorsToFile.IsChecked = s.LogErrorsToFile;
+        ChkPreviewDesktop.IsChecked = s.PreviewDesktop;
 
         TxtHoverDelay.Text = s.HoverDelayMs.ToString();
         TxtHideDelay.Text = s.HideDelayMs.ToString();
@@ -77,7 +82,6 @@ public partial class SettingsWindow : Window
 
         TxtMaxSize.Text = s.MaxFileSizeMb.ToString();
         TxtArchivePreviewMaxSize.Text = s.ArchivePreviewMaxSizeMb.ToString();
-        ChkArchiveFolderPreview.IsChecked = s.ArchiveFolderPreview;
         TxtMaxArchiveEntries.Text = s.MaxArchiveEntries.ToString();
         TxtMaxTextLines.Text = s.MaxTextLines.ToString();
         TxtMaxCacheSize.Text = s.MaxCacheSize.ToString();
@@ -135,7 +139,7 @@ public partial class SettingsWindow : Window
             var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
             return v != null ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}" : "1.5.0";
         }
-        catch { return "1.5.0"; }
+        catch { return "2.0.0"; }
     }
 
     private void RefreshFileExtensionsStatus()
@@ -168,6 +172,75 @@ public partial class SettingsWindow : Window
                 Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
         }
         catch { }
+    }
+
+    private void BtnOpenLogsFolder_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(AppLog.LogDirectory);
+            Process.Start(new ProcessStartInfo { FileName = AppLog.LogDirectory, UseShellExecute = true });
+        }
+        catch { }
+    }
+
+    private void BtnClearLog_Click(object sender, RoutedEventArgs e)
+    {
+        bool ok = AppLog.Clear();
+        TxtUpdateStatus.Text = string.Empty;
+        MessageBox.Show(ok ? Localization.Get("LogCleared") : Localization.Get("ErrorTitle"),
+            Localization.Get("LoggingSection"), MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private async void BtnCheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        BtnCheckUpdates.IsEnabled = false;
+        TxtUpdateStatus.Text = Localization.Get("UpdateChecking");
+        try
+        {
+            string current = GetAppVersion();
+            string url = SettingsManager.Current.GitHubUrl.TrimEnd('/') + "/releases/latest";
+            string apiUrl = url;
+            if (url.Contains("github.com/", StringComparison.OrdinalIgnoreCase))
+            {
+                string repo = url.Substring(url.IndexOf("github.com/", StringComparison.OrdinalIgnoreCase) + "github.com/".Length).Trim('/');
+                apiUrl = "https://api.github.com/repos/" + repo + "/releases/latest";
+            }
+            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("PeekScope/" + current);
+            http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+            string json = await http.GetStringAsync(apiUrl);
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            string tag = doc.RootElement.TryGetProperty("tag_name", out var tagEl) ? tagEl.GetString() ?? "" : "";
+            string htmlUrl = doc.RootElement.TryGetProperty("html_url", out var urlEl) ? urlEl.GetString() ?? "" : "";
+            string latest = tag.TrimStart('v', 'V');
+            if (!Version.TryParse(latest, out var latestVer) || !Version.TryParse(current, out var curVer))
+            {
+                TxtUpdateStatus.Text = string.Format(Localization.Get("UpdateError"), "invalid version");
+                return;
+            }
+            if (latestVer > curVer)
+            {
+                TxtUpdateStatus.Text = string.Format(Localization.Get("UpdateAvailable"), latest, current);
+                var res = MessageBox.Show(
+                    string.Format(Localization.Get("UpdateAvailable"), latest, current),
+                    Localization.Get("AboutUpdateTitle"), MessageBoxButton.YesNo, MessageBoxImage.Information);
+                if (res == MessageBoxResult.Yes && !string.IsNullOrWhiteSpace(htmlUrl))
+                    Process.Start(new ProcessStartInfo { FileName = htmlUrl, UseShellExecute = true });
+            }
+            else
+            {
+                TxtUpdateStatus.Text = string.Format(Localization.Get("UpdateLatest"), current);
+            }
+        }
+        catch (Exception ex)
+        {
+            TxtUpdateStatus.Text = string.Format(Localization.Get("UpdateError"), ex.Message);
+        }
+        finally
+        {
+            BtnCheckUpdates.IsEnabled = true;
+        }
     }
 
     private void BtnSave_Click(object sender, RoutedEventArgs e)
@@ -239,6 +312,10 @@ public partial class SettingsWindow : Window
         s.WindowHeight = h;
         s.AutoSizeToContent = ChkAutoSizeToContent.IsChecked ?? false;
         s.UseMinimalFrame = ChkUseMinimalFrame.IsChecked ?? false;
+        s.Theme = (AppTheme)Math.Clamp(CmbTheme.SelectedIndex, 0, 2);
+        s.WordWrapText = ChkWordWrapText.IsChecked ?? true;
+        s.LogErrorsToFile = ChkLogErrorsToFile.IsChecked ?? true;
+        s.PreviewDesktop = ChkPreviewDesktop.IsChecked ?? false;
         s.HoverDelayMs = hoverDelay;
         s.HideDelayMs = hideDelay;
         s.PauseOnFullScreenApp = ChkPauseOnFullScreenApp.IsChecked ?? true;
@@ -251,7 +328,6 @@ public partial class SettingsWindow : Window
         s.PinAlwaysOnTop = ChkPinAlwaysOnTop.IsChecked ?? false;
         s.MaxFileSizeMb = maxSize;
         s.ArchivePreviewMaxSizeMb = archivePreviewMaxSize;
-        s.ArchiveFolderPreview = ChkArchiveFolderPreview.IsChecked ?? true;
         s.MaxArchiveEntries = maxArchiveEntries;
         s.MaxTextLines = maxTextLines;
         s.MaxCacheSize = maxCache;

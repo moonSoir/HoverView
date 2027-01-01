@@ -135,7 +135,24 @@ public partial class App : System.Windows.Application
 
         SettingsManager.Load();
         Localization.SetLanguage(SettingsManager.Current.Language);
+        ThemeManager.Apply();
         UpdateSupportedExtensions();
+
+        // Глобальные обработчики необработанных исключений — чтобы падения в любом месте попадали в лог.
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            AppLog.Error("AppDomain.UnhandledException", args.ExceptionObject as Exception,
+                args.ExceptionObject?.ToString());
+        };
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            AppLog.Error("TaskScheduler.UnobservedTaskException", args.Exception);
+            args.SetObserved();
+        };
+        DispatcherUnhandledException += (_, args) =>
+        {
+            AppLog.Error("DispatcherUnhandledException", args.Exception);
+        };
 
         // Синхронизируем запись автозапуска с настройками (например, если exe был перемещён)
         AutoStartManager.Apply(SettingsManager.Current.AutoStart, silent: true);
@@ -211,6 +228,13 @@ public partial class App : System.Windows.Application
         };
         pauseItem.Click += OnPauseClicked;
         contextMenu.Items.Add(pauseItem);
+
+        var closeAllPinned = new ToolStripMenuItem(Localization.Get("CloseAllPinned"))
+        {
+            Enabled = _pinnedWindows.Count > 0
+        };
+        closeAllPinned.Click += OnCloseAllPinnedClicked;
+        contextMenu.Items.Add(closeAllPinned);
 
         contextMenu.Items.Add(new ToolStripSeparator());
 
@@ -359,6 +383,7 @@ public partial class App : System.Windows.Application
         win.Closed += OnPinnedWindowClosed;
         win.SetPinned(true);
         _pinnedWindows.Add(win);
+        RefreshTrayMenu();
     }
 
     private void OnPinnedUnpinRequested(object? sender, EventArgs e)
@@ -369,6 +394,7 @@ public partial class App : System.Windows.Application
         _pinnedWindows.Remove(win);
         try { win.HidePreview(); } catch { }
         try { win.Close(); } catch { }
+        RefreshTrayMenu();
     }
 
     private void OnPinnedWindowClosed(object? sender, EventArgs e)
@@ -377,6 +403,7 @@ public partial class App : System.Windows.Application
         win.UnpinRequested -= OnPinnedUnpinRequested;
         win.Closed -= OnPinnedWindowClosed;
         _pinnedWindows.Remove(win);
+        RefreshTrayMenu();
     }
 
     private PreviewWindow? GetTransientFolderWindowAtPoint(System.Drawing.Point pos)
@@ -585,21 +612,7 @@ public partial class App : System.Windows.Application
             if (target.ArchivePath != null && target.EntryKey != null)
             {
                 if (token.IsCancellationRequested || _childCurrentHoverKey != target.Key) return;
-
-                if (target.IsDirectory)
-                {
-                    var child = GetOrCreateChildPreviewWindow();
-                    bool shown = child.ShowArchiveFolderAtCursor(target.ArchivePath, target.EntryKey,
-                        target.DisplayName ?? target.EntryKey, pos.X, pos.Y);
-                    if (shown && !token.IsCancellationRequested && _childCurrentHoverKey == target.Key)
-                    {
-                        CleanupChildTemp();
-                        _childShownKey = target.Key;
-                        _childShownTarget = target;
-                        _childLeaveStart = DateTime.MinValue;
-                    }
-                    return;
-                }
+                if (target.IsDirectory) return; // папки в архивах раскрываются в дереве, без отдельного предпросмотра
 
                 tempDir = Path.Combine(Path.GetTempPath(), "PeekScope", Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(tempDir);
@@ -757,6 +770,19 @@ public partial class App : System.Windows.Application
         RefreshTrayMenu();
     }
 
+    private void OnCloseAllPinnedClicked(object? sender, EventArgs e)
+    {
+        foreach (var pinned in _pinnedWindows.ToArray())
+        {
+            pinned.UnpinRequested -= OnPinnedUnpinRequested;
+            pinned.Closed -= OnPinnedWindowClosed;
+            try { pinned.HidePreview(); } catch { }
+            try { pinned.Close(); } catch { }
+        }
+        _pinnedWindows.Clear();
+        RefreshTrayMenu();
+    }
+
     private void OnSettingsClicked(object? sender, EventArgs e)
     {
         ResetPreviewState();
@@ -769,6 +795,7 @@ public partial class App : System.Windows.Application
             // Применяем настройки после закрытия диалога (сохранены они или нет — состояние одно и то же)
             UpdateSupportedExtensions();
             ApplyWindowSettings();
+            ThemeManager.Apply();
             RefreshTrayMenu();
 
             if (settingsWindow.ReopenRequested)
@@ -930,7 +957,7 @@ public partial class App : System.Windows.Application
                 else if (pinnedWindow.IsArchiveContent && !string.IsNullOrEmpty(pinnedWindow.CurrentFilePath))
                 {
                     var item = pinnedWindow.GetArchiveItemUnderCursor();
-                    if (item != null && (!item.IsDirectory || SettingsManager.Current.ArchiveFolderPreview))
+                    if (item != null && !item.IsDirectory)
                         hoverTarget = CreateArchiveTarget(pinnedWindow.CurrentFilePath!, item);
                 }
             }
@@ -952,7 +979,7 @@ public partial class App : System.Windows.Application
                         if (!string.IsNullOrEmpty(transientArchive.CurrentFilePath))
                         {
                             var item = transientArchive.GetArchiveItemUnderCursor();
-                            if (item != null && (!item.IsDirectory || SettingsManager.Current.ArchiveFolderPreview))
+                            if (item != null && !item.IsDirectory)
                                 hoverTarget = CreateArchiveTarget(transientArchive.CurrentFilePath!, item);
                         }
                     }
@@ -1142,21 +1169,26 @@ public partial class App : System.Windows.Application
     {
         var foregroundHwnd = GetForegroundWindow();
         var className = GetWindowClass(foregroundHwnd);
+        bool foregroundIsExplorer = className == "CabinetWClass" || className == "ExploreWClass" ||
+                                    ((className == "Progman" || className == "WorkerW" || className == "SHELLDLL_DefView") && SettingsManager.Current.PreviewDesktop);
 
         if (SettingsManager.Current.PauseOnFullScreenApp &&
-            className != "CabinetWClass" && className != "ExploreWClass" && IsTrueFullScreenApp())
-            return (VerySlowInterval, false);
-
-        if (!IsExplorerRunning())
+            !foregroundIsExplorer && IsTrueFullScreenApp())
             return (VerySlowInterval, false);
 
         var hwndUnderCursor = WindowFromPoint(new POINT { X = pos.X, Y = pos.Y });
         var rootUnderCursor = GetAncestor(hwndUnderCursor, GA_ROOT);
         var underClassName = GetWindowClass(rootUnderCursor);
         bool underExplorer = underClassName == "CabinetWClass" || underClassName == "ExploreWClass";
+        bool underDesktop = SettingsManager.Current.PreviewDesktop &&
+                            (underClassName == "Progman" || underClassName == "WorkerW" || underClassName == "SHELLDLL_DefView");
 
-        if (!underExplorer)
+        if (!underExplorer && !underDesktop)
+        {
+            if (!IsExplorerRunning())
+                return (VerySlowInterval, false);
             return (SlowInterval, false);
+        }
 
         bool recentlyMoved = (now - _lastMouseMoveTime).TotalMilliseconds < 200;
         if (recentlyMoved || mouseMoved)

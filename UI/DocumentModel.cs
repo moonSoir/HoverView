@@ -33,14 +33,14 @@ internal static class DocumentRenderHelper
     {
         var flow = new FlowDocument
         {
-            Background = Brush(0x1E, 0x1E, 0x1E),
-            Foreground = Brush(0xD4, 0xD4, 0xD4),
+            Background = ThemeManager.BackgroundBrush,
+            Foreground = ThemeManager.TextBrush,
             FontFamily = new System.Windows.Media.FontFamily("Segoe UI"),
             FontSize = 13,
             PagePadding = new Thickness(10),
             LineHeight = 19
         };
-        var border = Brush(0x44, 0x44, 0x4A);
+        var border = ThemeManager.BorderBrush;
 
         foreach (var pageImage in model.PageImages)
         {
@@ -73,7 +73,7 @@ internal static class DocumentRenderHelper
                 {
                     FontSize = b.Level <= 1 ? 20 : b.Level == 2 ? 16 : 14,
                     FontWeight = FontWeights.Bold,
-                    Foreground = Brush(0xE8, 0xE8, 0xE8),
+                    Foreground = ThemeManager.HeadingBrush,
                     Margin = new Thickness(0, 8, 0, 3)
                 });
             }

@@ -181,14 +181,16 @@ public sealed class ExplorerFileResolver : IDisposable
             var className = GetWindowClass(rootHwnd);
             Log($"Root class = '{className}'");
 
-            if (className != "CabinetWClass" && className != "ExploreWClass")
+            bool isDesktop = IsDesktopWindow(rootHwnd);
+            bool isExplorer = className == "CabinetWClass" || className == "ExploreWClass";
+            if (!isExplorer && !(isDesktop && SettingsManager.Current.PreviewDesktop))
             {
-                Log("FAIL: не Проводник");
+                Log("FAIL: не Проводник и не рабочий стол (или предпросмотр рабочего стола выключен)");
                 return null;
             }
 
-            var activeTabHwnd = GetActiveTabHwnd(rootHwnd);
-            Log($"ActiveTab HWND=0x{activeTabHwnd.ToInt64():X} (root=0x{rootHwnd.ToInt64():X})");
+            var activeTabHwnd = isDesktop ? rootHwnd : GetActiveTabHwnd(rootHwnd);
+            Log($"ActiveTab HWND=0x{activeTabHwnd.ToInt64():X} (root=0x{rootHwnd.ToInt64():X}, desktop={isDesktop})");
 
             var point = new System.Windows.Point(screenX, screenY);
             var element = AutomationElement.FromPoint(point);
@@ -198,12 +200,19 @@ public sealed class ExplorerFileResolver : IDisposable
                 $"ClassName='{element.Current.ClassName}', " +
                 $"NativeWindowHandle=0x{element.Current.NativeWindowHandle:X}");
 
-            var fileElement = FindFileListItem(element, activeTabHwnd);
+            var fileElement = FindFileListItem(element, activeTabHwnd, isDesktop);
             if (fileElement == null) { Log("FAIL: FindFileListItem == null"); return null; }
 
             var fileName = fileElement.Current.Name;
             Log($"FileName = '{fileName}'");
             if (string.IsNullOrWhiteSpace(fileName)) { Log("FAIL: fileName пустой"); return null; }
+
+            if (isDesktop)
+            {
+                var desktopPath = ResolveDesktopPath(fileName);
+                Log($"Desktop full path = '{desktopPath}'");
+                return desktopPath;
+            }
 
             var folderPath = GetCurrentExplorerFolderCached(rootHwnd, activeTabHwnd);
             Log($"FolderPath = '{folderPath}'");
@@ -312,7 +321,42 @@ public sealed class ExplorerFileResolver : IDisposable
         return explorerHwnd;
     }
 
-    private static AutomationElement? FindFileListItem(AutomationElement element, IntPtr activeTabHwnd)
+    private static bool IsDesktopWindow(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return false;
+        var cls = GetWindowClass(hwnd);
+        return cls == "Progman" || cls == "WorkerW" || cls == "SHELLDLL_DefView";
+    }
+
+    private static string? ResolveDesktopPath(string fileName)
+    {
+        var candidates = new List<string>();
+        try
+        {
+            string p = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            if (!string.IsNullOrWhiteSpace(p)) candidates.Add(p);
+        }
+        catch { }
+        try
+        {
+            string p = Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory);
+            if (!string.IsNullOrWhiteSpace(p)) candidates.Add(p);
+        }
+        catch { }
+
+        foreach (var dir in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                string full = Path.Combine(dir, fileName);
+                if (File.Exists(full) || Directory.Exists(full)) return full;
+            }
+            catch { }
+        }
+        return null;
+    }
+
+    private static AutomationElement? FindFileListItem(AutomationElement element, IntPtr activeTabHwnd, bool isDesktop = false)
     {
         Log("  FindFileListItem: поднимаемся по дереву UIA");
         var walker = TreeWalker.ControlViewWalker;
@@ -333,8 +377,9 @@ public sealed class ExplorerFileResolver : IDisposable
                 {
                     var elementHwnd = new IntPtr(nativeHwndRaw);
                     var elementRoot = GetAncestor(elementHwnd, GA_ROOT);
-                    Log($"      elementRoot=0x{elementRoot.ToInt64():X}, activeTab=0x{activeTabHwnd.ToInt64():X}, rootEqual={elementRoot == activeTabHwnd}");
-                    if (elementRoot != activeTabHwnd)
+                    bool rootEqual = elementRoot == activeTabHwnd || (isDesktop && IsDesktopWindow(elementRoot));
+                    Log($"      elementRoot=0x{elementRoot.ToInt64():X}, activeTab=0x{activeTabHwnd.ToInt64():X}, rootEqual={rootEqual}");
+                    if (!rootEqual)
                     {
                         Log("      -> не наша вкладка, идём выше");
                         current = walker.GetParent(current);
@@ -353,7 +398,8 @@ public sealed class ExplorerFileResolver : IDisposable
                     var cn = parent.Current.ClassName;
                     Log($"      parent[{depth}] class='{cn}'");
                     if (cn == "UIItemsView" || cn == "DirectUIHWND" ||
-                        cn == "ShellView" || cn == "SHELLDLL_DefView")
+                        cn == "ShellView" || cn == "SHELLDLL_DefView" ||
+                        (isDesktop && (cn == "SysListView32" || cn == "Progman" || cn == "WorkerW")))
                     {
                         Log($"      -> найден родитель '{cn}', возвращаем ListItem");
                         return current;

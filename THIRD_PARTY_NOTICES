@@ -59,6 +59,11 @@ Third-party libraries and components distributed with PeekScope:
   https://github.com/zzzprojects/html-agility-pack
   License text: licenses/MIT.txt
 
+- TagLib# (TagLibSharp) — GNU Lesser General Public License v2.1 only
+  Copyright (c) 2006-2007 Brian Nickel, 2009-2020 Other contributors
+  https://github.com/mono/taglib-sharp
+  License text: licenses/LGPL-2.1.txt
+
 - ExplorerFileResolver.cs is based on ExplorerFileResolver.cs from HoverPeek — MIT License
   Copyright (c) 2026 kyosora
   Licensed under the MIT License. Full text: https://github.com/kyosora/HoverPeek/blob/master/LICENSE

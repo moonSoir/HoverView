@@ -47,6 +47,54 @@ internal static class ShellIcons
         return Cache.GetOrAdd(key, _ => LoadIcon(isDirectory ? "<dir>" : "file" + key, isDirectory));
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SIZE { public int cx, cy; }
+
+    [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellItemImageFactory
+    {
+        [PreserveSig]
+        int GetImage(SIZE size, int flags, out IntPtr phbm);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+    private static extern int SHCreateItemFromParsingName(string pszPath, IntPtr pbc,
+        ref Guid riid, out IntPtr ppv);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr hObject);
+
+    /// <summary>Быстрая миниатюра файла из оболочки Windows (IShellItemImageFactory).</summary>
+    public static BitmapSource? GetThumbnail(string path, int size)
+    {
+        try
+        {
+            var iid = new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b");
+            int hr = SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out IntPtr ppv);
+            if (hr != 0 || ppv == IntPtr.Zero) return null;
+            try
+            {
+                var factory = (IShellItemImageFactory)Marshal.GetObjectForIUnknown(ppv);
+                try
+                {
+                    hr = factory.GetImage(new SIZE { cx = size, cy = size }, 0x8, out IntPtr hbm);
+                    if (hr != 0 || hbm == IntPtr.Zero) return null;
+                    try
+                    {
+                        var source = Imaging.CreateBitmapSourceFromHBitmap(hbm, IntPtr.Zero,
+                            Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                        source.Freeze();
+                        return source;
+                    }
+                    finally { DeleteObject(hbm); }
+                }
+                finally { Marshal.ReleaseComObject(factory); }
+            }
+            finally { Marshal.Release(ppv); }
+        }
+        catch { return null; }
+    }
+
     private static ImageSource? LoadIcon(string fakeName, bool isDirectory)
     {
         try

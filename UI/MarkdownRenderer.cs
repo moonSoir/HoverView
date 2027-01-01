@@ -34,14 +34,14 @@ namespace PeekScope.UI;
 /// </summary>
 public static class MarkdownRenderer
 {
-    private static readonly WpfBrush TextBrush = MakeBrush(0xD4, 0xD4, 0xD4);
-    private static readonly WpfBrush MutedBrush = MakeBrush(0x90, 0x90, 0x90);
-    private static readonly WpfBrush HeadingBrush = MakeBrush(0xE8, 0xE8, 0xE8);
-    private static readonly WpfBrush CodeBg = MakeBrush(0x2A, 0x2A, 0x2E);
-    private static readonly WpfBrush CodeFg = MakeBrush(0xE6, 0xC0, 0x7A);
-    private static readonly WpfBrush InlineCodeBg = MakeBrush(0x33, 0x33, 0x38);
-    private static readonly WpfBrush LinkBrush = MakeBrush(0x4F, 0x9C, 0xFF);
-    private static readonly WpfBrush BorderBrush = MakeBrush(0x44, 0x44, 0x4A);
+    private static WpfBrush TextBrush => ThemeManager.TextBrush;
+    private static WpfBrush MutedBrush => ThemeManager.MutedBrush;
+    private static WpfBrush HeadingBrush => ThemeManager.HeadingBrush;
+    private static WpfBrush CodeBg => ThemeManager.CodeBgBrush;
+    private static WpfBrush CodeFg => ThemeManager.CodeFgBrush;
+    private static WpfBrush InlineCodeBg => ThemeManager.InlineCodeBgBrush;
+    private static WpfBrush LinkBrush => ThemeManager.LinkBrush;
+    private static WpfBrush BorderBrush => ThemeManager.BorderBrush;
 
     private static WpfBrush MakeBrush(byte r, byte g, byte b)
     {
@@ -64,7 +64,7 @@ public static class MarkdownRenderer
     {
         var flow = new FlowDocument
         {
-            Background = MakeBrush(0x1E, 0x1E, 0x1E),
+            Background = ThemeManager.BackgroundBrush,
             Foreground = TextBrush,
             FontFamily = new FontFamily("Segoe UI"),
             FontSize = 13,
