@@ -1,12 +1,44 @@
-Third-party libraries used by PeekScope:
+PeekScope is licensed under the GNU General Public License v3.0 — see LICENSE.
 
-- AnimatedImage.Wpf — MIT License — https://github.com/whistyun/AnimatedImage.Wpf
-- SharpCompress — MIT License — https://github.com/adamhathcock/sharpcompress
-- AvalonEdit (ICSharpCode.AvalonEdit) — MIT License — https://github.com/icsharpcode/AvalonEdit
-- Markdig — BSD-2-Clause License — https://github.com/xoofx/markdig
-- LibVLCSharp / LibVLCSharp.WPF — LGPL-2.1-or-later — https://github.com/videolan/libvlcsharp (extended build)
-- LibVLC (VideoLAN) — LGPL-2.1-or-later / GPLv2+ — https://www.videolan.org/vlc/ (extended build)
-- Magick.NET — Apache-2.0 License — https://github.com/dlemstra/Magick.NET (extended build)
+Third-party libraries and components distributed with PeekScope:
 
-Explorer file detection logic is based on ExplorerFileResolver.cs from HoverPeek
-(https://github.com/kyosora/HoverPeek), Copyright (c) 2026 kyosora, MIT License.
+- AnimatedImage.Wpf — Apache License 2.0
+  Copyright (c) Thomas Levesque, whistyun
+  https://github.com/whistyun/AnimatedImage.Wpf
+  License text: licenses/Apache-2.0.txt
+
+- SharpCompress — MIT License
+  Copyright (c) Adam Hathcock
+  https://github.com/adamhathcock/sharpcompress
+  License text: licenses/MIT.txt
+
+- AvalonEdit (ICSharpCode.AvalonEdit) — MIT License
+  Copyright (c) AvalonEdit Contributors
+  https://github.com/icsharpcode/AvalonEdit
+  License text: licenses/MIT.txt
+
+- Markdig — BSD 2-Clause License
+  Copyright (c) 2016-2026, Alexandre Mutel
+  https://github.com/xoofx/markdig
+  License text: licenses/BSD-2-Clause.txt
+
+- LibVLCSharp / LibVLCSharp.WPF — GNU Lesser General Public License v2.1 or later
+  Copyright (c) VideoLAN
+  https://github.com/videolan/libvlcsharp
+  License text: licenses/LGPL-2.1.txt
+
+- LibVLC (VideoLAN) 3.0.24 — GNU Lesser General Public License v2.1 or later
+  Some bundled modules/plugins may be licensed under GPLv2+ or GPLv3+.
+  Copyright (c) VideoLAN and VLC contributors
+  LibVLC is distributed as separate dynamically loaded files (libvlc/win-x64) and has not been modified by PeekScope.
+  Source code: https://www.videolan.org/vlc/download-sources.html and https://code.videolan.org/videolan/vlc
+  License texts: licenses/LGPL-2.1.txt, licenses/GPL-2.0.txt
+
+- Magick.NET-Q8-x64 — Apache License 2.0
+  Copyright Dirk Lemstra — https://github.com/dlemstra/Magick.NET
+  Includes ImageMagick — ImageMagick License — https://imagemagick.org/license/
+  License texts and notices: licenses/Apache-2.0.txt, licenses/Magick.NET-Notice.txt
+
+- ExplorerFileResolver.cs is based on ExplorerFileResolver.cs from HoverPeek — MIT License
+  Copyright (c) 2026 kyosora
+  Licensed under the MIT License. Full text: https://github.com/kyosora/HoverPeek/blob/master/LICENSE

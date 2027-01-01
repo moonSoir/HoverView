@@ -33,6 +33,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Update="LICENSE;THIRD_PARTY_NOTICES;README.md;README.en.md;licenses\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="AnimatedImage.Wpf" Version="2.1.4" />
     <PackageReference Include="SharpCompress" Version="0.50.7" />
     <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
