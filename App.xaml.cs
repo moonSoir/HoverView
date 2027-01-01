@@ -45,9 +45,7 @@ public partial class App : System.Windows.Application
     private CancellationTokenSource? _resolveCts;
     private bool _hasResolved;
     private System.Drawing.Point _lastResolvedPos;
-    private DateTime _lastResolveTime = DateTime.MinValue;
     private string? _lastResolvedPath;
-    private static readonly TimeSpan ResolveCacheTtl = TimeSpan.FromMilliseconds(250);
 
     // Кэш поддерживаемых расширений
     private HashSet<string> _supportedExtensions = new(StringComparer.OrdinalIgnoreCase);
@@ -315,7 +313,11 @@ public partial class App : System.Windows.Application
             }
             filePath = resolved;
 
-            if (filePath != null && CheckFolderSupported(filePath) == false)
+            // Папку проверяем только если сам файл под курсором не поддерживается:
+            // если поддерживаемый файл уже есть, папка заведомо «с поддерживаемыми файлами».
+            if (filePath != null &&
+                !_supportedExtensions.Contains(Path.GetExtension(filePath)) &&
+                CheckFolderSupported(filePath) == false)
                 interval = SlowInterval;
         }
 
@@ -456,9 +458,8 @@ public partial class App : System.Windows.Application
 
     private async Task<(bool Valid, string? Path)> ResolveFileUnderCursorAsync(System.Drawing.Point pos, DateTime now)
     {
-        if (_hasResolved &&
-            pos == _lastResolvedPos &&
-            (now - _lastResolveTime) < ResolveCacheTtl)
+        // Пока курсор стоит на месте, файл под ним не меняется — не дёргаем UIA/COM повторно.
+        if (_hasResolved && pos == _lastResolvedPos)
         {
             return (true, _lastResolvedPath);
         }
@@ -495,7 +496,6 @@ public partial class App : System.Windows.Application
         _hasResolved = true;
         _lastResolvedPos = pos;
         _lastResolvedPath = resolved;
-        _lastResolveTime = DateTime.UtcNow;
         return (true, resolved);
     }
 

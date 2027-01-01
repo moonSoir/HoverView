@@ -17,6 +17,7 @@ namespace HoverView.UI;
 public partial class PreviewWindow : Window
 {
     private bool _isAudioPlaying = false;
+    private bool _playWhenOpened = false;
     private string _currentAudioPath = "";
     private string _currentVideoPath = "";
     
@@ -53,8 +54,7 @@ public partial class PreviewWindow : Window
         new WindowInteropHelper(this).EnsureHandle();
         PreviewVideo.MediaEnded += OnAudioMediaEnded;
         PreviewVideo.MediaFailed += OnMediaFailed;
-        PreviewVideo.MediaOpened += OnMediaOpenedInfo;
-        PreviewVideo.MediaOpened += OnVideoMediaOpenedSize;
+        PreviewVideo.MediaOpened += OnMediaOpened;
     }
 
     public void ForceTopmost()
@@ -139,6 +139,7 @@ public partial class PreviewWindow : Window
     private void ClearPreviewContent()
     {
         _isAudioPlaying = false;
+        _playWhenOpened = false;
         _currentVideoPath = "";
         _currentAudioPath = "";
 
@@ -188,6 +189,7 @@ public partial class PreviewWindow : Window
         ArchiveTree.Visibility = Visibility.Collapsed;
 
         _isAudioPlaying = false;
+        _playWhenOpened = false;
         _currentVideoPath = "";
         _currentAudioPath = "";
 
@@ -395,30 +397,15 @@ public partial class PreviewWindow : Window
             
             var fi = new FileInfo(path);
             FileInfoText.Text = $"{Localization.Get("InfoVideo")} {Localization.Get("InfoLoading")} | {Localization.Get("InfoWeight")} {FormatFileSize(fi.Length)}";
-            
-            PreviewVideo.Play();
+
+            // Запускаем воспроизведение только после MediaOpened — см. OnMediaOpened.
+            _playWhenOpened = true;
             return true;
         }
         catch (Exception ex)
         {
             ShowError(Localization.Get("InfoVideo"), ex.Message);
             return true;
-        }
-    }
-
-    private void OnVideoMediaOpenedSize(object? sender, RoutedEventArgs e)
-    {
-        if (PreviewVideo.Visibility != Visibility.Visible || string.IsNullOrEmpty(_currentVideoPath)) return;
-
-        if (PreviewVideo.NaturalVideoWidth > 0 && PreviewVideo.NaturalVideoHeight > 0)
-        {
-            if (SettingsManager.Current.AutoSizeToContent)
-                AdjustWindowToContent(PreviewVideo.NaturalVideoWidth, PreviewVideo.NaturalVideoHeight);
-            else if (SettingsManager.Current.UseMinimalFrame)
-                AdjustWindowToContentWithMinimalFrame(PreviewVideo.NaturalVideoWidth, PreviewVideo.NaturalVideoHeight);
-            
-            var pos = System.Windows.Forms.Control.MousePosition;
-            CalculatePosition(pos.X, pos.Y);
         }
     }
 
@@ -437,8 +424,8 @@ public partial class PreviewWindow : Window
             
             var fi = new FileInfo(path);
             FileInfoText.Text = $"{Localization.Get("InfoAudio")} {Localization.Get("InfoLoading")} | {Localization.Get("InfoWeight")} {FormatFileSize(fi.Length)}";
-            
-            PreviewVideo.Play();
+
+            _playWhenOpened = true;
             _isAudioPlaying = true;
             UpdateAudioButton();
             return true;
@@ -681,11 +668,29 @@ public partial class PreviewWindow : Window
         };
     }
 
-    // --- Обработка открытия медиа для обновления информации ---
-    private void OnMediaOpenedInfo(object? sender, RoutedEventArgs e)
+    // --- Обработка открытия медиа: размер окна/информация/запуск воспроизведения ---
+    private void OnMediaOpened(object? sender, RoutedEventArgs e)
     {
         if (PreviewVideo.Visibility == Visibility.Visible && !string.IsNullOrEmpty(_currentVideoPath))
         {
+            // Сначала подгоняем окно и позицию, и только потом запускаем Play —
+            // изменение геометрии окна во время воспроизведения вызывает подвисания видео.
+            try
+            {
+                if (PreviewVideo.NaturalVideoWidth > 0 && PreviewVideo.NaturalVideoHeight > 0 &&
+                    (SettingsManager.Current.AutoSizeToContent || SettingsManager.Current.UseMinimalFrame))
+                {
+                    if (SettingsManager.Current.AutoSizeToContent)
+                        AdjustWindowToContent(PreviewVideo.NaturalVideoWidth, PreviewVideo.NaturalVideoHeight);
+                    else
+                        AdjustWindowToContentWithMinimalFrame(PreviewVideo.NaturalVideoWidth, PreviewVideo.NaturalVideoHeight);
+
+                    var pos = System.Windows.Forms.Control.MousePosition;
+                    CalculatePosition(pos.X, pos.Y);
+                }
+            }
+            catch { }
+
             try
             {
                 var fi = new FileInfo(_currentVideoPath);
@@ -693,21 +698,35 @@ public partial class PreviewWindow : Window
                 FileInfoText.Text = $"{Localization.Get("InfoVideo")} {PreviewVideo.NaturalVideoWidth}x{PreviewVideo.NaturalVideoHeight} | {Localization.Get("InfoWeight")} {FormatFileSize(fi.Length)} | {Localization.Get("InfoDuration")} {duration}";
             }
             catch { }
+
+            if (_playWhenOpened)
+            {
+                _playWhenOpened = false;
+                PreviewVideo.Play();
+            }
         }
         else if (AudioPanel.Visibility == Visibility.Visible && !string.IsNullOrEmpty(_currentAudioPath))
         {
             try
             {
-                if (!PreviewVideo.NaturalDuration.HasTimeSpan) return;
-                var durationTs = PreviewVideo.NaturalDuration.TimeSpan;
-                var fi = new FileInfo(_currentAudioPath);
-                string duration = FormatDuration(durationTs);
-                double bitrate = durationTs.TotalSeconds > 0
-                    ? (fi.Length * 8.0) / durationTs.TotalSeconds / 1000.0
-                    : 0;
-                FileInfoText.Text = $"{Localization.Get("InfoAudio")} {bitrate:0} {Localization.Get("InfoBitrate")} | {Localization.Get("InfoWeight")} {FormatFileSize(fi.Length)} | {Localization.Get("InfoDuration")} {duration}";
+                if (PreviewVideo.NaturalDuration.HasTimeSpan)
+                {
+                    var durationTs = PreviewVideo.NaturalDuration.TimeSpan;
+                    var fi = new FileInfo(_currentAudioPath);
+                    string duration = FormatDuration(durationTs);
+                    double bitrate = durationTs.TotalSeconds > 0
+                        ? (fi.Length * 8.0) / durationTs.TotalSeconds / 1000.0
+                        : 0;
+                    FileInfoText.Text = $"{Localization.Get("InfoAudio")} {bitrate:0} {Localization.Get("InfoBitrate")} | {Localization.Get("InfoWeight")} {FormatFileSize(fi.Length)} | {Localization.Get("InfoDuration")} {duration}";
+                }
             }
             catch { }
+
+            if (_playWhenOpened)
+            {
+                _playWhenOpened = false;
+                PreviewVideo.Play();
+            }
         }
     }
 
@@ -782,6 +801,7 @@ public partial class PreviewWindow : Window
     {
         if (PreviewVideo.Source == null) return;
         _isAudioPlaying = false;
+        _playWhenOpened = false;
 
         string? details = e.ErrorException?.Message;
         if (PreviewVideo.Visibility == Visibility.Visible && !string.IsNullOrEmpty(_currentVideoPath))
