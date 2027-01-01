@@ -23,6 +23,7 @@ public sealed class DocModel
     public List<BitmapSource> PageImages = new();
     public int Pages = 1;
     public string? Error;
+    public object? Payload;
 }
 
 /// <summary>Построение FlowDocument из DocModel (чистый WPF, обе сборки).</summary>

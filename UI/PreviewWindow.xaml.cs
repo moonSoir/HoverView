@@ -1556,6 +1556,16 @@ public partial class PreviewWindow : Window
             await Dispatcher.InvokeAsync(() =>
             {
                 if (token.IsCancellationRequested) return;
+                if (model.Payload is PptxPresentationModel pptx)
+                {
+                    var pages = PptxSlideRenderer.Render(pptx);
+                    if (pages.Count > 0)
+                    {
+                        model.PageImages = pages;
+                        model.Blocks.Clear();
+                        model.Pages = pages.Count;
+                    }
+                }
                 DisplayDocumentModel(model, fi);
             });
 #endif

@@ -79,6 +79,9 @@ internal static class DocumentPreviewService
                 case ".xlsx":
                     return LoadXlsx(path, token);
                 case ".pptx":
+                    var visual = PptxSlideRenderer.Load(path, token);
+                    if (visual.Payload is PptxPresentationModel pm && pm.Slides.Count > 0)
+                        return visual;
                     return LoadPptx(path, token);
                 default:
                     return new DocModel { Error = Localization.Get("ErrorOfficeNotAvailable") };
