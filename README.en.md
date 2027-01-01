@@ -13,10 +13,11 @@
 
 ## ✨ Features
 
-- **Images**: JPG, PNG, BMP, GIF (with animation support).
-- **Video**: MP4, AVI, MKV, MOV, WMV (played without sound).
-- **Audio**: MP3, WAV, FLAC, AAC, OGG, M4A (with volume control and bitrate display).
-- **Text & Code**: TXT, LOG, JSON, XML, CSV, MD, INI, CONFIG, and source code (`.cs`, `.cpp`, `.py`, `.js`, `.html`, `.css`, etc.).
+- **Images**: JPG, PNG, BMP, GIF (with animation support), TIFF, ICO. The extended build also supports WebP, AVIF, HEIC/HEIF, SVG, PSD, TGA, JXL, etc. (via Magick.NET).
+- **Video**: MP4, AVI, MKV, MOV, WMV (played without sound). The extended build also supports WebM, FLV, M4V, MPG/MPEG, TS/M2TS, OGV, 3GP, VOB, etc. (via LibVLC).
+- **Audio**: MP3, WAV, FLAC, AAC, OGG, M4A, WMA (with volume control and bitrate display). The extended build also supports OPUS, APE, ALAC, MKA, AIFF, AMR, MID, etc. (via LibVLC).
+- **Text & Code**: TXT, LOG, JSON, XML, CSV, INI, CONFIG, and source code with syntax highlighting (Python, Ren'Py, HTML, CSS, JS, JSON, C#, C++, Java, PHP, PowerShell, XML, SQL, etc.).
+- **Markdown**: `.md`/`.markdown` files are rendered (headings, lists, tables, quotes, code blocks, links, local images).
 - **Archives**: ZIP, 7Z, RAR, TAR, GZ, BZ2, XZ — displayed as a tree of folders and files.
 - **File Info**: the bottom panel shows resolution, size, duration, and bitrate (for audio), and the number of files in an archive.
 - **Smart Positioning**: the window automatically fits within the monitor boundaries (multi-monitor and DPI aware).
@@ -49,11 +50,15 @@
    git clone https://github.com/moonsoir/HoverView.git
    cd HoverView
    ```
-2. Build the project:
+2. Build the project (standard lightweight build):
    ```bash
    dotnet build -c Release
    ```
-3. Run the executable from `bin\Release\net8.0-windows\`.
+   Extended build (LibVLC + Magick.NET, more formats, larger size):
+   ```bash
+   dotnet build -c Release-Extended
+   ```
+3. Run the executable from `bin\Release\net8.0-windows\` (or `bin\Release-Extended\net8.0-windows\`).
 
 ### Pre-built Binaries
 You can find ready-to-use `.exe` files in the [Releases](https://github.com/moonsoir/HoverView/releases) section.
@@ -89,11 +94,9 @@ If you'd like to contribute, please create an Issue or Pull Request.
 - [adamhathcock](https://github.com/adamhathcock) for the `SharpCompress` library.
 - [QtTabBar](https://github.com/indiff/qttabbar) — spiritual inspiration.
 - [kyosora](https://github.com/kyosora) — the basis for the file-detection logic was taken from [HoverPeek](https://github.com/kyosora/HoverPeek).
-
----
-
-TODO:
-  - code syntax support
-  - markdown support
+- [AvalonEdit](https://github.com/icsharpcode/AvalonEdit) — syntax highlighting.
+- [Markdig](https://github.com/xoofx/markdig) — Markdown parsing.
+- [LibVLCSharp](https://github.com/videolan/libvlcsharp) / [LibVLC](https://www.videolan.org/vlc/) — media playback in the extended build.
+- [Magick.NET](https://github.com/dlemstra/Magick.NET) — additional image format decoding in the extended build.
 
 ---

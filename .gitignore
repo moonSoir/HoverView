@@ -82,3 +82,4 @@ docs/
 # Intermediate build files
 # ----------------------
 obj/
+bin/

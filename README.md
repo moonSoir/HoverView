@@ -13,10 +13,11 @@
 
 ## ✨ Возможности
 
-- **Изображения**: JPG, PNG, BMP, GIF (с поддержкой анимации).
-- **Видео**: MP4, AVI, MKV, MOV, WMV (с воспроизведением без звука).
-- **Аудио**: MP3, WAV, FLAC, AAC, OGG, M4A (с регулировкой громкости и отображением битрейта).
-- **Текст и код**: TXT, LOG, JSON, XML, CSV, MD, INI, CONFIG, а также исходный код (`.cs`, `.cpp`, `.py`, `.js`, `.html`, `.css` и др.).
+- **Изображения**: JPG, PNG, BMP, GIF (с поддержкой анимации), TIFF, ICO. В расширенной сборке также WebP, AVIF, HEIC/HEIF, SVG, PSD, TGA, JXL и др. (через Magick.NET).
+- **Видео**: MP4, AVI, MKV, MOV, WMV (с воспроизведением без звука). В расширенной сборке также WebM, FLV, M4V, MPG/MPEG, TS/M2TS, OGV, 3GP, VOB и др. (через LibVLC).
+- **Аудио**: MP3, WAV, FLAC, AAC, OGG, M4A, WMA (с регулировкой громкости и отображением битрейта). В расширенной сборке также OPUS, APE, ALAC, MKA, AIFF, AMR, MID и др. (через LibVLC).
+- **Текст и код**: TXT, LOG, JSON, XML, CSV, INI, CONFIG, а также исходный код с подсветкой синтаксиса (Python, Ren'Py, HTML, CSS, JS, JSON, C#, C++, Java, PHP, PowerShell, XML, SQL и др.).
+- **Markdown**: `.md`/`.markdown` отображаются в готовом виде (заголовки, списки, таблицы, цитаты, блоки кода, ссылки, локальные картинки).
 - **Архивы**: ZIP, 7Z, RAR, TAR, GZ, BZ2, XZ — с отображением содержимого в виде дерева (папки и файлы).
 - **Информация о файле**: в нижней панели отображается разрешение, вес, длительность и битрейт (для аудио), количество файлов в архиве.
 - **Умное позиционирование**: окно автоматически подстраивается под границы монитора (поддержка нескольких дисплеев и DPI).
@@ -49,11 +50,15 @@
    git clone https://github.com/moonsoir/HoverView.git
    cd HoverView
    ```
-2. Соберите проект:
+2. Соберите проект (обычная легковесная сборка):
    ```bash
    dotnet build -c Release
    ```
-3. Запустите исполняемый файл из папки `bin\Release\net8.0-windows\`.
+   Расширенная сборка (LibVLC + Magick.NET, больше форматов, больше размер):
+   ```bash
+   dotnet build -c Release-Extended
+   ```
+3. Запустите исполняемый файл из папки `bin\Release\net8.0-windows\` (или `bin\Release-Extended\net8.0-windows\`).
 
 ### Готовые сборки
 Готовые `.exe` файлы можно найти в разделе [Releases](https://github.com/moonsoir/HoverView/releases).
@@ -89,9 +94,7 @@
 - [adamhathcock](https://github.com/adamhathcock) за библиотеку `SharpCompress`.
 - [QtTabBar](https://github.com/indiff/qttabbar) - идейный вдохновитель.
 - [kyosora](https://github.com/kyosora) - основа для логики определения файла на который наведён курсор взята из [HoverPeek](https://github.com/kyosora/HoverPeek).
-
----
-
-TODO:
-  - code syntaxis support
-  - markdown support
+- [AvalonEdit](https://github.com/icsharpcode/AvalonEdit) - подсветка синтаксиса.
+- [Markdig](https://github.com/xoofx/markdig) - разбор Markdown.
+- [LibVLCSharp](https://github.com/videolan/libvlcsharp) / [LibVLC](https://www.videolan.org/vlc/) - воспроизведение медиа в расширенной сборке.
+- [Magick.NET](https://github.com/dlemstra/Magick.NET) - декодирование дополнительных форматов изображений в расширенной сборке.

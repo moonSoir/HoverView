@@ -10,6 +10,14 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - configuration: Release
+            name: standard
+          - configuration: Release-Extended
+            name: extended
 
     steps:
       - name: Checkout
@@ -21,18 +29,14 @@ jobs:
           dotnet-version: '8.0.x'
 
       - name: Restore
-        run: dotnet restore HoverView.csproj
+        run: dotnet restore HoverView.csproj -p:Configuration=${{ matrix.configuration }}
 
-      - name: Build
-        run: dotnet build HoverView.csproj -c Release --no-restore -warnaserror
+      - name: Build (${{ matrix.name }})
+        run: dotnet build HoverView.csproj -c ${{ matrix.configuration }} --no-restore -warnaserror
 
-      - name: Upload build artifact
+      - name: Upload artifact (${{ matrix.name }})
         uses: actions/upload-artifact@v4
         with:
-          name: HoverView-release
-          path: |
-            bin/Release/net8.0-windows/HoverView.exe
-            bin/Release/net8.0-windows/HoverView.dll
-            bin/Release/net8.0-windows/HoverView.deps.json
-            bin/Release/net8.0-windows/HoverView.runtimeconfig.json
+          name: HoverView-${{ matrix.name }}
+          path: bin/${{ matrix.configuration }}/net8.0-windows/
           if-no-files-found: error

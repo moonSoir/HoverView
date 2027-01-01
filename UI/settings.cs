@@ -44,20 +44,29 @@ public class AppSettings
 
     public List<string> ImageFormats { get; set; } = new() 
     { 
-        ".jpg", ".jpeg", ".png", ".bmp", ".gif" 
+        ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".ico"
+#if EXTENDED
+        , ".webp", ".avif", ".heic", ".heif", ".svg", ".psd", ".jfif", ".tga", ".jxl"
+#endif
     };
     public List<string> VideoFormats { get; set; } = new() 
     { 
-        ".mp4", ".avi", ".mkv", ".mov", ".wmv" 
+        ".mp4", ".avi", ".mkv", ".mov", ".wmv"
+#if EXTENDED
+        , ".webm", ".flv", ".m4v", ".mpg", ".mpeg", ".ts", ".m2ts", ".ogv", ".3gp", ".vob"
+#endif
     };
     public List<string> AudioFormats { get; set; } = new() 
     { 
-        ".mp3", ".wav", ".flac", ".aac", ".ogg", ".m4a" 
+        ".mp3", ".wav", ".flac", ".aac", ".ogg", ".m4a", ".wma"
+#if EXTENDED
+        , ".opus", ".ape", ".alac", ".mka", ".aiff", ".aif", ".amr", ".mid", ".midi"
+#endif
     };
     public List<string> TextFormats { get; set; } = new() 
     { 
-        ".txt", ".log", ".json", ".xml", ".csv", ".md", ".ini", ".config", 
-        ".cs", ".cpp", ".h", ".py", ".js", ".html", ".css" 
+        ".txt", ".log", ".json", ".xml", ".csv", ".md", ".markdown", ".ini", ".config", 
+        ".cs", ".cpp", ".h", ".py", ".pyw", ".rpy", ".js", ".html", ".htm", ".xhtml", ".css" 
     };
     public List<string> ArchiveFormats { get; set; } = new() 
     { 
@@ -69,8 +78,11 @@ public class AppSettings
 
     public string Author { get; set; } = "zes";
     public string GitHubUrl { get; set; } = "https://github.com/moonSoir/HoverView";
+
+    /// <summary>Версия схемы настроек — используется для мягкой миграции новых форматов по умолчанию.</summary>
+    public int SchemaVersion { get; set; } = 0;
     
-    private string _version = "1.1.0";
+    private string _version = "1.2.0";
     public string Version 
     { 
         get => _version;
@@ -79,7 +91,7 @@ public class AppSettings
             if (Regex.IsMatch(value, @"^\d+\.\d+\.\d+$"))
                 _version = value;
             else
-                _version = "1.1.0";
+                _version = "1.2.0";
         }
     }
 }
@@ -140,7 +152,28 @@ public static class SettingsManager
         if (s.AudioVolume < 0 || s.AudioVolume > 100) s.AudioVolume = defaults.AudioVolume;
         if (!Enum.IsDefined(typeof(FullScreenCheckMode), s.FullScreenMode)) s.FullScreenMode = defaults.FullScreenMode;
 
+        // Мягкая миграция: добавляем новые форматы по умолчанию, не удаляя пользовательские.
+        const int currentSchemaVersion = 2;
+        if (s.SchemaVersion < currentSchemaVersion)
+        {
+            MergeLists(s.ImageFormats, defaults.ImageFormats);
+            MergeLists(s.VideoFormats, defaults.VideoFormats);
+            MergeLists(s.AudioFormats, defaults.AudioFormats);
+            MergeLists(s.TextFormats, defaults.TextFormats);
+            MergeLists(s.ArchiveFormats, defaults.ArchiveFormats);
+            s.SchemaVersion = currentSchemaVersion;
+        }
+
         return s;
+    }
+
+    private static void MergeLists(List<string> target, List<string> additions)
+    {
+        foreach (var item in additions)
+        {
+            if (!target.Contains(item, StringComparer.OrdinalIgnoreCase))
+                target.Add(item);
+        }
     }
 
     private static List<string> NormalizeList(List<string>? list, List<string> fallback)

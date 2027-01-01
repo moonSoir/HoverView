@@ -1,3 +1,12 @@
-ExplorerFileResolver.cs
-Copyright (c) 2026 kyosora
-Licensed under the MIT License. Full text: https://github.com/kyosora/HoverPeek/blob/master/LICENSE
+Third-party libraries used by HoverView:
+
+- AnimatedImage.Wpf — MIT License — https://github.com/whistyun/AnimatedImage.Wpf
+- SharpCompress — MIT License — https://github.com/adamhathcock/sharpcompress
+- AvalonEdit (ICSharpCode.AvalonEdit) — MIT License — https://github.com/icsharpcode/AvalonEdit
+- Markdig — BSD-2-Clause License — https://github.com/xoofx/markdig
+- LibVLCSharp / LibVLCSharp.WPF — LGPL-2.1-or-later — https://github.com/videolan/libvlcsharp (extended build)
+- LibVLC (VideoLAN) — LGPL-2.1-or-later / GPLv2+ — https://www.videolan.org/vlc/ (extended build)
+- Magick.NET — Apache-2.0 License — https://github.com/dlemstra/Magick.NET (extended build)
+
+Explorer file detection logic is based on ExplorerFileResolver.cs from HoverPeek
+(https://github.com/kyosora/HoverPeek), Copyright (c) 2026 kyosora, MIT License.

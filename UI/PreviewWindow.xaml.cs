@@ -10,7 +10,16 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using ICSharpCode.AvalonEdit.Highlighting;
 using SharpCompress.Readers;
+
+#if EXTENDED
+using LibVLCSharp.Shared;
+using LibVLC = LibVLCSharp.Shared.LibVLC;
+using Media = LibVLCSharp.Shared.Media;
+using MediaPlayer = LibVLCSharp.Shared.MediaPlayer;
+#endif
 
 namespace HoverView.UI;
 
@@ -34,6 +43,21 @@ public partial class PreviewWindow : Window
 
     // Токен отмены для асинхронной загрузки
     private CancellationTokenSource? _loadCts;
+
+    private RenPyKeywordTransformer? _renPyTransformer;
+
+#if EXTENDED
+    private static LibVLC? _sharedLibVlc;
+    private static readonly object _vlcInitLock = new();
+    private MediaPlayer? _vlcPlayer;
+    private Media? _vlcMedia;
+    private LibVLCSharp.WPF.VideoView? _vlcVideoView;
+    private bool _vlcPlayPending;
+    private int _vlcVideoWidth;
+    private int _vlcVideoHeight;
+    private bool _vlcEnded;
+    private string? _vlcInitError;
+#endif
 
     public string? CurrentFilePath { get; private set; }
 
@@ -60,9 +84,13 @@ public partial class PreviewWindow : Window
         if (source?.CompositionTarget != null)
             source.CompositionTarget.RenderMode = RenderMode.SoftwareOnly;
 
+#if EXTENDED
+        InitVlc();
+#else
         PreviewVideo.MediaEnded += OnAudioMediaEnded;
         PreviewVideo.MediaFailed += OnMediaFailed;
         PreviewVideo.MediaOpened += OnMediaOpened;
+#endif
     }
 
     public void ForceTopmost()
@@ -119,7 +147,12 @@ public partial class PreviewWindow : Window
             success = TryShowAudio(filePath);
         else if (settings.TextFormats.Contains(ext))
         {
-            _ = ShowTextAsync(filePath, token);
+            if (IsMarkdownExtension(ext))
+                _ = ShowMarkdownAsync(filePath, token);
+            else if (CodeHighlighting.TryGetSyntaxName(ext, out _))
+                _ = ShowCodeAsync(filePath, token);
+            else
+                _ = ShowTextAsync(filePath, token);
             success = true;
         }
         else if (settings.ArchiveFormats.Contains(ext))
@@ -141,8 +174,26 @@ public partial class PreviewWindow : Window
         Topmost = true;
 
         ForceTopmost();
+
+#if EXTENDED
+        if (_vlcPlayPending)
+        {
+            _vlcPlayPending = false;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_vlcPlayer != null && _vlcMedia != null && IsVisible &&
+                    (!string.IsNullOrEmpty(_currentVideoPath) || !string.IsNullOrEmpty(_currentAudioPath)))
+                {
+                    _vlcPlayer.Play(_vlcMedia);
+                }
+            }), DispatcherPriority.Loaded);
+        }
+#endif
         return true;
     }
+
+    private static bool IsMarkdownExtension(string ext) =>
+        ext is ".md" or ".markdown" or ".mdown" or ".mkd";
 
     private void ClearPreviewContent()
     {
@@ -151,10 +202,19 @@ public partial class PreviewWindow : Window
         _currentVideoPath = "";
         _currentAudioPath = "";
 
+#if EXTENDED
+        _vlcPlayPending = false;
+        _vlcEnded = false;
+        try { _vlcPlayer?.Stop(); } catch { }
+        _vlcMedia?.Dispose();
+        _vlcMedia = null;
+        if (_vlcVideoView != null) _vlcVideoView.Visibility = Visibility.Collapsed;
+#else
         PreviewVideo.Stop();
         PreviewVideo.Close();
         PreviewVideo.Source = null;
         PreviewVideo.Visibility = Visibility.Collapsed;
+#endif
 
         PreviewImage.Source = null;
         PreviewImage.Tag = null;
@@ -166,6 +226,12 @@ public partial class PreviewWindow : Window
 
         TextScroll.Visibility = Visibility.Collapsed;
         PreviewText.Text = string.Empty;
+
+        CodeEditor.Visibility = Visibility.Collapsed;
+        CodeEditor.Text = string.Empty;
+
+        MarkdownViewer.Visibility = Visibility.Collapsed;
+        MarkdownViewer.Document = null;
 
         ArchiveTree.Items.Clear();
         ArchiveTree.Visibility = Visibility.Collapsed;
@@ -183,6 +249,13 @@ public partial class PreviewWindow : Window
         PreviewImage.Tag = null;
         PreviewImage.Visibility = Visibility.Collapsed;
 
+#if EXTENDED
+        _vlcPlayPending = false;
+        try { _vlcPlayer?.Stop(); } catch { }
+        _vlcMedia?.Dispose();
+        _vlcMedia = null;
+        if (_vlcVideoView != null) _vlcVideoView.Visibility = Visibility.Collapsed;
+#else
         try
         {
             PreviewVideo.Stop();
@@ -191,6 +264,10 @@ public partial class PreviewWindow : Window
         catch { }
         PreviewVideo.Source = null;
         PreviewVideo.Visibility = Visibility.Collapsed;
+#endif
+
+        CodeEditor.Visibility = Visibility.Collapsed;
+        MarkdownViewer.Visibility = Visibility.Collapsed;
 
         AudioPanel.Visibility = Visibility.Collapsed;
         ArchiveTree.Items.Clear();
@@ -252,6 +329,13 @@ public partial class PreviewWindow : Window
                 {
                     if (token.IsCancellationRequested) return (null, 0, 0);
 
+#if EXTENDED
+                    if (ExtendedImageDecoder.ShouldUseMagick(path))
+                    {
+                        return ExtendedImageDecoder.Load(path, _baseWindowWidth, _baseWindowHeight, dpi.ScaleX, dpi.ScaleY, token);
+                    }
+#endif
+
                     GetOriginalDimensions(path, out int ow, out int oh);
 
                     ComputeDecodeSize(ow, oh, dpi, out int decodeWidth, out int decodeHeight);
@@ -284,8 +368,13 @@ public partial class PreviewWindow : Window
                 if (token.IsCancellationRequested) return;
 
                 PreviewVideo.Visibility = Visibility.Collapsed;
+#if EXTENDED
+                if (_vlcVideoView != null) _vlcVideoView.Visibility = Visibility.Collapsed;
+#endif
                 AudioPanel.Visibility = Visibility.Collapsed;
                 TextScroll.Visibility = Visibility.Collapsed;
+                CodeEditor.Visibility = Visibility.Collapsed;
+                MarkdownViewer.Visibility = Visibility.Collapsed;
                 ArchiveTree.Visibility = Visibility.Collapsed;
 
                 PreviewImage.Tag = bmp;
@@ -396,6 +485,9 @@ public partial class PreviewWindow : Window
     // --- Видео ---
     private bool TryShowVideo(string path)
     {
+#if EXTENDED
+        return TryShowVideoVlc(path);
+#else
         try
         {
             _currentVideoPath = path;
@@ -419,11 +511,15 @@ public partial class PreviewWindow : Window
             ShowError(Localization.Get("InfoVideo"), ex.Message);
             return true;
         }
+#endif
     }
 
     // --- Аудио ---
     private bool TryShowAudio(string path)
     {
+#if EXTENDED
+        return TryShowAudioVlc(path);
+#else
         try
         {
             _currentAudioPath = path;
@@ -447,7 +543,235 @@ public partial class PreviewWindow : Window
             ShowError(Localization.Get("InfoAudio"), ex.Message);
             return true;
         }
+#endif
     }
+
+#if EXTENDED
+    // --- Расширенный движок медиа: LibVLC ---
+    private void InitVlc()
+    {
+        try
+        {
+            lock (_vlcInitLock)
+            {
+                if (_sharedLibVlc == null)
+                {
+                    LibVLCSharp.Shared.Core.Initialize();
+                    _sharedLibVlc = new LibVLC("--no-video-title-show", "--quiet");
+                }
+            }
+
+            _vlcPlayer = new MediaPlayer(_sharedLibVlc) { EnableHardwareDecoding = true };
+            _vlcPlayer.EncounteredError += (_, _) => Dispatcher.BeginInvoke(new Action(OnVlcEncounteredError));
+            _vlcPlayer.EndReached += (_, _) => Dispatcher.BeginInvoke(new Action(OnVlcEndReached));
+            _vlcPlayer.LengthChanged += (_, e) =>
+            {
+                long len = e.Length;
+                Dispatcher.BeginInvoke(new Action(() => OnVlcLengthChanged(len)));
+            };
+            _vlcPlayer.Playing += (_, _) => Dispatcher.BeginInvoke(new Action(OnVlcPlaying));
+
+            _vlcVideoView = new LibVLCSharp.WPF.VideoView
+            {
+                Visibility = Visibility.Collapsed,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
+                VerticalAlignment = System.Windows.VerticalAlignment.Stretch
+            };
+            _vlcVideoView.MediaPlayer = _vlcPlayer;
+            ContentHost.Children.Insert(0, _vlcVideoView);
+        }
+        catch (Exception ex)
+        {
+            _vlcInitError = ex.Message;
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        try { _vlcPlayer?.Stop(); } catch { }
+        _vlcMedia?.Dispose();
+        _vlcMedia = null;
+        try { _vlcVideoView?.Dispose(); } catch { }
+        _vlcVideoView = null;
+        try { _vlcPlayer?.Dispose(); } catch { }
+        _vlcPlayer = null;
+        base.OnClosed(e);
+    }
+
+    private Media? PrepareVlcMedia(string path)
+    {
+        if (_vlcPlayer == null || _sharedLibVlc == null)
+            throw new InvalidOperationException(_vlcInitError ?? "LibVLC не инициализирован");
+
+        try { _vlcPlayer.Stop(); } catch { }
+        _vlcMedia?.Dispose();
+        _vlcMedia = new Media(_sharedLibVlc, new Uri(path));
+        return _vlcMedia;
+    }
+
+    private bool TryShowVideoVlc(string path)
+    {
+        try
+        {
+            _currentVideoPath = path;
+            PrepareVlcMedia(path);
+            _vlcPlayer!.Mute = true;
+            _vlcVideoWidth = 0;
+            _vlcVideoHeight = 0;
+            _vlcEnded = false;
+            PreviewVideo.Visibility = Visibility.Collapsed;
+            if (_vlcVideoView != null) _vlcVideoView.Visibility = Visibility.Visible;
+
+            var fi = new FileInfo(path);
+            FileInfoText.Text = $"{Localization.Get("InfoVideo")} {Localization.Get("InfoLoading")} | {Localization.Get("InfoWeight")} {FormatFileSize(fi.Length)}";
+
+            _vlcPlayPending = true;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ShowError(Localization.Get("InfoVideo"), ex.Message);
+            return true;
+        }
+    }
+
+    private bool TryShowAudioVlc(string path)
+    {
+        try
+        {
+            _currentAudioPath = path;
+            PrepareVlcMedia(path);
+            _vlcPlayer!.Mute = false;
+            _vlcPlayer.Volume = Math.Clamp(SettingsManager.Current.AudioVolume, 0, 100);
+            _vlcEnded = false;
+            if (_vlcVideoView != null) _vlcVideoView.Visibility = Visibility.Collapsed;
+
+            AudioFileName.Text = Path.GetFileName(path);
+            AudioPanel.Visibility = Visibility.Visible;
+
+            var fi = new FileInfo(path);
+            FileInfoText.Text = $"{Localization.Get("InfoAudio")} {Localization.Get("InfoLoading")} | {Localization.Get("InfoWeight")} {FormatFileSize(fi.Length)}";
+
+            _isAudioPlaying = true;
+            UpdateAudioButton();
+            _vlcPlayPending = true;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ShowError(Localization.Get("InfoAudio"), ex.Message);
+            return true;
+        }
+    }
+
+    private void OnVlcPlaying()
+    {
+        if (!string.IsNullOrEmpty(_currentVideoPath))
+        {
+            _vlcEnded = false;
+            _vlcVideoWidth = 0;
+            _vlcVideoHeight = 0;
+            try
+            {
+                var tracks = _vlcMedia?.Tracks;
+                if (tracks != null)
+                {
+                    foreach (var track in tracks)
+                    {
+                        if (track.TrackType == TrackType.Video && track.Data.Video.Width > 0 && track.Data.Video.Height > 0)
+                        {
+                            _vlcVideoWidth = (int)track.Data.Video.Width;
+                            _vlcVideoHeight = (int)track.Data.Video.Height;
+                            break;
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            if (_vlcVideoWidth > 0 && _vlcVideoHeight > 0)
+            {
+                try
+                {
+                    if (SettingsManager.Current.AutoSizeToContent)
+                        AdjustWindowToContent(_vlcVideoWidth, _vlcVideoHeight);
+                    else if (SettingsManager.Current.UseMinimalFrame)
+                        AdjustWindowToContentWithMinimalFrame(_vlcVideoWidth, _vlcVideoHeight);
+                }
+                catch { }
+            }
+
+            UpdateVlcVideoInfo();
+        }
+        else if (!string.IsNullOrEmpty(_currentAudioPath))
+        {
+            _vlcEnded = false;
+            UpdateVlcAudioInfo();
+        }
+    }
+
+    private void OnVlcLengthChanged(long lengthMs)
+    {
+        if (lengthMs <= 0) return;
+        if (!string.IsNullOrEmpty(_currentVideoPath)) UpdateVlcVideoInfo();
+        else if (!string.IsNullOrEmpty(_currentAudioPath)) UpdateVlcAudioInfo();
+    }
+
+    private void UpdateVlcVideoInfo()
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(_currentVideoPath)) return;
+            var fi = new FileInfo(_currentVideoPath);
+            string dims = _vlcVideoWidth > 0 && _vlcVideoHeight > 0 ? $"{_vlcVideoWidth}x{_vlcVideoHeight}" : "?";
+            string info = $"{Localization.Get("InfoVideo")} {dims} | {Localization.Get("InfoWeight")} {FormatFileSize(fi.Length)}";
+            long len = _vlcPlayer?.Length ?? 0;
+            if (len > 0)
+                info += $" | {Localization.Get("InfoDuration")} {FormatDuration(TimeSpan.FromMilliseconds(len))}";
+            FileInfoText.Text = info;
+        }
+        catch { }
+    }
+
+    private void UpdateVlcAudioInfo()
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(_currentAudioPath)) return;
+            var fi = new FileInfo(_currentAudioPath);
+            long len = _vlcPlayer?.Length ?? 0;
+            if (len > 0)
+            {
+                var ts = TimeSpan.FromMilliseconds(len);
+                double bitrate = ts.TotalSeconds > 0 ? (fi.Length * 8.0) / ts.TotalSeconds / 1000.0 : 0;
+                FileInfoText.Text = $"{Localization.Get("InfoAudio")} {bitrate:0} {Localization.Get("InfoBitrate")} | {Localization.Get("InfoWeight")} {FormatFileSize(fi.Length)} | {Localization.Get("InfoDuration")} {FormatDuration(ts)}";
+            }
+            else
+            {
+                FileInfoText.Text = $"{Localization.Get("InfoAudio")} | {Localization.Get("InfoWeight")} {FormatFileSize(fi.Length)}";
+            }
+        }
+        catch { }
+    }
+
+    private void OnVlcEncounteredError()
+    {
+        if (!string.IsNullOrEmpty(_currentVideoPath))
+            ShowError(Localization.Get("InfoVideo"), "LibVLC: не удалось воспроизвести файл");
+        else if (!string.IsNullOrEmpty(_currentAudioPath))
+            ShowError(Localization.Get("InfoAudio"), "LibVLC: не удалось воспроизвести файл");
+    }
+
+    private void OnVlcEndReached()
+    {
+        _vlcEnded = true;
+        if (!string.IsNullOrEmpty(_currentAudioPath))
+        {
+            _isAudioPlaying = false;
+            UpdateAudioButton();
+        }
+    }
+#endif
 
     // --- Текст ---
     private async Task ShowTextAsync(string path, CancellationToken token)
@@ -494,11 +818,161 @@ public partial class PreviewWindow : Window
 
                 PreviewImage.Visibility = Visibility.Collapsed;
                 PreviewVideo.Visibility = Visibility.Collapsed;
+#if EXTENDED
+                if (_vlcVideoView != null) _vlcVideoView.Visibility = Visibility.Collapsed;
+#endif
                 AudioPanel.Visibility = Visibility.Collapsed;
+                CodeEditor.Visibility = Visibility.Collapsed;
+                MarkdownViewer.Visibility = Visibility.Collapsed;
                 ArchiveTree.Visibility = Visibility.Collapsed;
 
                 PreviewText.Text = content;
                 TextScroll.Visibility = Visibility.Visible;
+                FileInfoText.Text = $"{Localization.Get("InfoText")} {FormatFileSize(fi.Length)}";
+            });
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            ShowErrorDeferred(Localization.Get("InfoText"), ex.Message, token);
+        }
+    }
+
+    // --- Код с подсветкой синтаксиса (AvalonEdit) ---
+    private async Task ShowCodeAsync(string path, CancellationToken token)
+    {
+        try
+        {
+            var fi = new FileInfo(path);
+            var ext = Path.GetExtension(path).ToLowerInvariant();
+
+            long maxTextSize = 1 * 1024 * 1024;
+            if (fi.Length > maxTextSize)
+            {
+                PreviewText.Text = string.Format(Localization.Get("InfoTextTooLarge"), fi.Length / 1024, 1);
+                TextScroll.Visibility = Visibility.Visible;
+                FileInfoText.Text = $"{Localization.Get("InfoText")} {FormatFileSize(fi.Length)}";
+                return;
+            }
+
+            int maxLines = SettingsManager.Current.MaxTextLines;
+            string truncatedNotice = Localization.Get("InfoTextTruncated");
+
+            string content = await Task.Run(() =>
+            {
+                using var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                var sb = new StringBuilder();
+                int lineCount = 0;
+
+                while (!reader.EndOfStream && (maxLines == 0 || lineCount < maxLines) && !token.IsCancellationRequested)
+                {
+                    sb.AppendLine(reader.ReadLine());
+                    lineCount++;
+                }
+
+                if (maxLines > 0 && lineCount >= maxLines)
+                    sb.AppendLine("\n" + truncatedNotice);
+
+                return sb.ToString();
+            }, token);
+
+            if (token.IsCancellationRequested) return;
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (token.IsCancellationRequested) return;
+
+                PreviewImage.Visibility = Visibility.Collapsed;
+                PreviewVideo.Visibility = Visibility.Collapsed;
+#if EXTENDED
+                if (_vlcVideoView != null) _vlcVideoView.Visibility = Visibility.Collapsed;
+#endif
+                AudioPanel.Visibility = Visibility.Collapsed;
+                TextScroll.Visibility = Visibility.Collapsed;
+                MarkdownViewer.Visibility = Visibility.Collapsed;
+                ArchiveTree.Visibility = Visibility.Collapsed;
+
+                if (_renPyTransformer != null)
+                {
+                    CodeEditor.TextArea.TextView.LineTransformers.Remove(_renPyTransformer);
+                    _renPyTransformer = null;
+                }
+
+                IHighlightingDefinition? definition = CodeHighlighting.GetDefinition(ext);
+                CodeEditor.SyntaxHighlighting = definition;
+
+                if (CodeHighlighting.IsRenPy(ext))
+                {
+                    _renPyTransformer = new RenPyKeywordTransformer();
+                    CodeEditor.TextArea.TextView.LineTransformers.Add(_renPyTransformer);
+                }
+
+                CodeEditor.Text = content;
+                CodeEditor.ScrollToHome();
+                CodeEditor.Visibility = Visibility.Visible;
+                FileInfoText.Text = $"{Localization.Get("InfoText")} {FormatFileSize(fi.Length)}";
+            });
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            ShowErrorDeferred(Localization.Get("InfoText"), ex.Message, token);
+        }
+    }
+
+    // --- Отрендеренный Markdown ---
+    private async Task ShowMarkdownAsync(string path, CancellationToken token)
+    {
+        try
+        {
+            var fi = new FileInfo(path);
+
+            long maxTextSize = 1 * 1024 * 1024;
+            if (fi.Length > maxTextSize)
+            {
+                PreviewText.Text = string.Format(Localization.Get("InfoTextTooLarge"), fi.Length / 1024, 1);
+                TextScroll.Visibility = Visibility.Visible;
+                FileInfoText.Text = $"{Localization.Get("InfoText")} {FormatFileSize(fi.Length)}";
+                return;
+            }
+
+            int maxLines = SettingsManager.Current.MaxTextLines;
+            string marker = "\n<!-- truncated -->";
+
+            var parsed = await Task.Run(() =>
+            {
+                using var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                var sb = new StringBuilder();
+                int lineCount = 0;
+                while (!reader.EndOfStream && (maxLines == 0 || lineCount < maxLines) && !token.IsCancellationRequested)
+                {
+                    string? line = reader.ReadLine();
+                    if (line == null) break;
+                    sb.AppendLine(line);
+                    lineCount++;
+                }
+                if (maxLines > 0 && lineCount >= maxLines) sb.AppendLine(marker);
+                return MarkdownRenderer.Parse(sb.ToString());
+            }, token);
+
+            if (token.IsCancellationRequested) return;
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (token.IsCancellationRequested) return;
+
+                PreviewImage.Visibility = Visibility.Collapsed;
+                PreviewVideo.Visibility = Visibility.Collapsed;
+#if EXTENDED
+                if (_vlcVideoView != null) _vlcVideoView.Visibility = Visibility.Collapsed;
+#endif
+                AudioPanel.Visibility = Visibility.Collapsed;
+                TextScroll.Visibility = Visibility.Collapsed;
+                CodeEditor.Visibility = Visibility.Collapsed;
+                ArchiveTree.Visibility = Visibility.Collapsed;
+
+                MarkdownViewer.Document = MarkdownRenderer.Render(parsed, Path.GetDirectoryName(path) ?? "");
+                MarkdownViewer.Visibility = Visibility.Visible;
                 FileInfoText.Text = $"{Localization.Get("InfoText")} {FormatFileSize(fi.Length)}";
             });
         }
@@ -553,7 +1027,13 @@ public partial class PreviewWindow : Window
 
                 PreviewImage.Visibility = Visibility.Collapsed;
                 PreviewVideo.Visibility = Visibility.Collapsed;
+#if EXTENDED
+                if (_vlcVideoView != null) _vlcVideoView.Visibility = Visibility.Collapsed;
+#endif
                 AudioPanel.Visibility = Visibility.Collapsed;
+                TextScroll.Visibility = Visibility.Collapsed;
+                CodeEditor.Visibility = Visibility.Collapsed;
+                MarkdownViewer.Visibility = Visibility.Collapsed;
 
                 ArchiveTree.Items.Clear();
 
@@ -817,6 +1297,29 @@ public partial class PreviewWindow : Window
 
     private void BtnAudioPlayPause_Click(object sender, RoutedEventArgs e)
     {
+#if EXTENDED
+        if (_vlcPlayer == null || _vlcMedia == null || _vlcPlayPending) return;
+
+        if (_isAudioPlaying)
+        {
+            _vlcPlayer.SetPause(true);
+            _isAudioPlaying = false;
+        }
+        else
+        {
+            if (_vlcEnded)
+            {
+                _vlcEnded = false;
+                _vlcPlayer.Play(_vlcMedia);
+            }
+            else
+            {
+                _vlcPlayer.SetPause(false);
+            }
+            _isAudioPlaying = true;
+        }
+        UpdateAudioButton();
+#else
         if (PreviewVideo.Source == null) return;
 
         if (_isAudioPlaying)
@@ -830,6 +1333,7 @@ public partial class PreviewWindow : Window
             _isAudioPlaying = true;
         }
         UpdateAudioButton();
+#endif
     }
 
     private void UpdateAudioButton()
