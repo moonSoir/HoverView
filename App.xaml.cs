@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
@@ -18,9 +20,11 @@ namespace HoverView;
 public partial class App : System.Windows.Application
 {
     private DispatcherTimer? _timer;
-    private ExplorerFileResolver _resolver = new();
+    private readonly ExplorerFileResolver _resolver = new();
     private PreviewWindow? _previewWindow;
     private NotifyIcon? _notifyIcon;
+    private Mutex? _singleInstanceMutex;
+    private bool _cleanedUp;
 
     private string? _lastFilePath;
     private string? _currentShownFilePath;
@@ -36,6 +40,15 @@ public partial class App : System.Windows.Application
     private const int SlowInterval = 500;
     private const int VerySlowInterval = 1000;
 
+    // Асинхронный опрос файла под курсором
+    private bool _tickBusy;
+    private CancellationTokenSource? _resolveCts;
+    private bool _hasResolved;
+    private System.Drawing.Point _lastResolvedPos;
+    private DateTime _lastResolveTime = DateTime.MinValue;
+    private string? _lastResolvedPath;
+    private static readonly TimeSpan ResolveCacheTtl = TimeSpan.FromMilliseconds(250);
+
     // Кэш поддерживаемых расширений
     private HashSet<string> _supportedExtensions = new(StringComparer.OrdinalIgnoreCase);
     private string? _lastCheckedFolder;
@@ -45,14 +58,9 @@ public partial class App : System.Windows.Application
     // Флаг для отслеживания нахождения курсора над окном предпросмотра (для текста и архивов)
     private bool _wasCursorInsidePreview = false;
 
-    // Для принудительного поднятия окна (не чаще раза в 100 мс)
-    private DateTime _lastForceTopmostTime = DateTime.MinValue;
-
     // Win32
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
-    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
-    [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string? lpClassName, string? lpWindowName);
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(POINT point);
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
@@ -75,16 +83,6 @@ public partial class App : System.Windows.Application
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT { public int Left, Top, Right, Bottom; }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MONITORINFO
-    {
-        public int cbSize;
-        public RECT rcMonitor;
-        public RECT rcWork;
-        public uint dwFlags;
-    }
-
-    private const uint MONITOR_DEFAULTTONEAREST = 2;
     private const uint GA_ROOT = 2;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -94,9 +92,22 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
+        // Защита от запуска нескольких экземпляров
+        _singleInstanceMutex = new Mutex(true, "HoverView.SingleInstance", out bool createdNew);
+        if (!createdNew)
+        {
+            _singleInstanceMutex.Dispose();
+            _singleInstanceMutex = null;
+            Shutdown();
+            return;
+        }
+
         SettingsManager.Load();
         Localization.SetLanguage(SettingsManager.Current.Language);
         UpdateSupportedExtensions();
+
+        // Синхронизируем запись автозапуска с настройками (например, если exe был перемещён)
+        AutoStartManager.Apply(SettingsManager.Current.AutoStart, silent: true);
 
         InitializeTrayIcon();
 
@@ -118,6 +129,10 @@ public partial class App : System.Windows.Application
         foreach (var ext in SettingsManager.Current.AudioFormats) _supportedExtensions.Add(ext);
         foreach (var ext in SettingsManager.Current.TextFormats) _supportedExtensions.Add(ext);
         foreach (var ext in SettingsManager.Current.ArchiveFormats) _supportedExtensions.Add(ext);
+
+        // Сбрасываем кэш проверки папок, т.к. набор расширений мог измениться
+        _lastCheckedFolder = null;
+        _lastFolderHasSupported = null;
     }
 
     private void ApplyWindowSettings()
@@ -164,10 +179,12 @@ public partial class App : System.Windows.Application
         exitItem.Click += OnExitClicked;
         contextMenu.Items.Add(exitItem);
 
+        var oldMenu = _notifyIcon.ContextMenuStrip;
         _notifyIcon.ContextMenuStrip = contextMenu;
+        oldMenu?.Dispose();
     }
 
-    private void OnSettingsClicked(object? sender, EventArgs e)
+    private void ResetPreviewState()
     {
         _previewWindow?.HidePreview();
         _currentShownFilePath = null;
@@ -175,27 +192,103 @@ public partial class App : System.Windows.Application
         _pendingFilePath = null;
         _lastFilePath = null;
         _wasCursorInsidePreview = false;
+        _hasResolved = false;
+        _lastResolvedPath = null;
+    }
 
-        var settingsWindow = new SettingsWindow();
-        if (settingsWindow.ShowDialog() == true)
+    private void OnSettingsClicked(object? sender, EventArgs e)
+    {
+        ResetPreviewState();
+
+        while (true)
         {
+            var settingsWindow = new SettingsWindow();
+            settingsWindow.ShowDialog();
+
+            // Применяем настройки после закрытия диалога (сохранены они или нет — состояние одно и то же)
             UpdateSupportedExtensions();
             ApplyWindowSettings();
             RefreshTrayMenu();
+
+            if (settingsWindow.ReopenRequested)
+                continue; // язык сменился — открываем окно настроек заново на новом языке
+
+            break;
         }
     }
 
     private void OnExitClicked(object? sender, EventArgs e)
     {
-        _timer?.Stop();
-        _previewWindow?.HidePreview();
-        _previewWindow?.Close();
-        _notifyIcon?.Dispose();
-
-        System.Windows.Application.Current.Shutdown();
+        Shutdown();
     }
 
-    private void OnTick(object? sender, EventArgs e)
+    protected override void OnExit(ExitEventArgs e)
+    {
+        Cleanup();
+        base.OnExit(e);
+    }
+
+    private void Cleanup()
+    {
+        if (_cleanedUp) return;
+        _cleanedUp = true;
+
+        if (_timer != null)
+        {
+            _timer.Stop();
+            _timer.Tick -= OnTick;
+            _timer = null;
+        }
+
+        try { _resolveCts?.Cancel(); } catch { }
+        _resolveCts?.Dispose();
+        _resolveCts = null;
+
+        if (_previewWindow != null)
+        {
+            try { _previewWindow.HidePreview(); } catch { }
+            try { _previewWindow.Close(); } catch { }
+            _previewWindow = null;
+        }
+
+        if (_notifyIcon != null)
+        {
+            var menu = _notifyIcon.ContextMenuStrip;
+            _notifyIcon.Visible = false;
+            _notifyIcon.Dispose();
+            menu?.Dispose();
+            _notifyIcon = null;
+        }
+
+        _resolver.Dispose();
+
+        if (_singleInstanceMutex != null)
+        {
+            try { _singleInstanceMutex.ReleaseMutex(); } catch { }
+            _singleInstanceMutex.Dispose();
+            _singleInstanceMutex = null;
+        }
+    }
+
+    private async void OnTick(object? sender, EventArgs e)
+    {
+        if (_tickBusy) return;
+        _tickBusy = true;
+        try
+        {
+            await ProcessTickAsync();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[App] Tick error: {ex}");
+        }
+        finally
+        {
+            _tickBusy = false;
+        }
+    }
+
+    private async Task ProcessTickAsync()
     {
         var pos = Control.MousePosition;
         var now = DateTime.UtcNow;
@@ -208,11 +301,28 @@ public partial class App : System.Windows.Application
         }
 
         var (interval, isExplorerForeground) = DetermineAdaptiveInterval(pos, mouseMoved, now);
+
+        string? filePath = null;
+        if (isExplorerForeground)
+        {
+            var (valid, resolved) = await ResolveFileUnderCursorAsync(pos, now);
+            if (_cleanedUp || _timer == null) return;
+            if (!valid)
+            {
+                // Курсор сдвинулся во время асинхронного определения — результат устарел.
+                _timer.Interval = TimeSpan.FromMilliseconds(FastInterval);
+                return;
+            }
+            filePath = resolved;
+
+            if (filePath != null && CheckFolderSupported(filePath) == false)
+                interval = SlowInterval;
+        }
+
         _timer!.Interval = TimeSpan.FromMilliseconds(interval);
 
         if (isExplorerForeground)
         {
-            var filePath = _resolver.ResolveFileAtPoint(pos.X, pos.Y);
             if (filePath != _lastFilePath)
             {
                 if (_lastFilePath != null)
@@ -276,8 +386,7 @@ public partial class App : System.Windows.Application
                     {
                         _wasCursorInsidePreview = false;
 
-                        var fileUnderCursor = _resolver.ResolveFileAtPoint(pos.X, pos.Y);
-                        if (fileUnderCursor != _currentShownFilePath)
+                        if (filePath != _currentShownFilePath)
                         {
                             _leaveStartTime = now;
                         }
@@ -292,16 +401,6 @@ public partial class App : System.Windows.Application
         else
         {
             _wasCursorInsidePreview = false;
-        }
-
-        // Принудительное поднятие окна
-        if (_previewWindow != null && _previewWindow.IsVisible)
-        {
-            if ((now - _lastForceTopmostTime).TotalMilliseconds >= 100)
-            {
-                _previewWindow.ForceTopmost();
-                _lastForceTopmostTime = now;
-            }
         }
 
         // Таймер исчезновения
@@ -319,7 +418,6 @@ public partial class App : System.Windows.Application
         // Таймер появления
         if (_currentShownFilePath == null && _pendingFilePath != null)
         {
-            var filePath = _resolver.ResolveFileAtPoint(pos.X, pos.Y);
             if (filePath == _pendingFilePath)
             {
                 if ((now - _hoverStartTime).TotalMilliseconds >= SettingsManager.Current.HoverDelayMs)
@@ -340,10 +438,13 @@ public partial class App : System.Windows.Application
                         return;
                     }
 
-                    _previewWindow!.ShowPreviewAtCursor(_pendingFilePath, pos.X, pos.Y);
-                    _currentShownFilePath = _pendingFilePath;
+                    bool shown = _previewWindow!.ShowPreviewAtCursor(_pendingFilePath, pos.X, pos.Y);
+                    if (shown)
+                    {
+                        _currentShownFilePath = _pendingFilePath;
+                        _leaveStartTime = DateTime.MinValue;
+                    }
                     _pendingFilePath = null;
-                    _leaveStartTime = DateTime.MinValue;
                 }
             }
             else
@@ -351,6 +452,51 @@ public partial class App : System.Windows.Application
                 _pendingFilePath = null;
             }
         }
+    }
+
+    private async Task<(bool Valid, string? Path)> ResolveFileUnderCursorAsync(System.Drawing.Point pos, DateTime now)
+    {
+        if (_hasResolved &&
+            pos == _lastResolvedPos &&
+            (now - _lastResolveTime) < ResolveCacheTtl)
+        {
+            return (true, _lastResolvedPath);
+        }
+
+        _resolveCts?.Cancel();
+        _resolveCts?.Dispose();
+        _resolveCts = new CancellationTokenSource();
+        var token = _resolveCts.Token;
+
+        string? resolved;
+        try
+        {
+            resolved = await _resolver.ResolveFileAtPointAsync(pos.X, pos.Y, token);
+        }
+        catch (OperationCanceledException)
+        {
+            _hasResolved = false;
+            return (false, null);
+        }
+
+        if (token.IsCancellationRequested)
+        {
+            _hasResolved = false;
+            return (false, null);
+        }
+
+        if (Control.MousePosition != pos)
+        {
+            // Результат устарел, пока шёл UIA/COM-запрос.
+            _hasResolved = false;
+            return (false, null);
+        }
+
+        _hasResolved = true;
+        _lastResolvedPos = pos;
+        _lastResolvedPath = resolved;
+        _lastResolveTime = DateTime.UtcNow;
+        return (true, resolved);
     }
 
     private (int Interval, bool IsExplorerForeground) DetermineAdaptiveInterval(System.Drawing.Point pos, bool mouseMoved, DateTime now)
@@ -372,12 +518,6 @@ public partial class App : System.Windows.Application
 
         if (!underExplorer)
             return (SlowInterval, false);
-
-        bool? folderHasSupported = CheckFolderSupported(pos);
-        if (folderHasSupported == false)
-        {
-            return (SlowInterval, true);
-        }
 
         bool recentlyMoved = (now - _lastMouseMoveTime).TotalMilliseconds < 200;
         if (recentlyMoved || mouseMoved)
@@ -412,10 +552,9 @@ public partial class App : System.Windows.Application
         return false;
     }
 
-    private bool? CheckFolderSupported(System.Drawing.Point pos)
+    private bool? CheckFolderSupported(string? filePath)
     {
         var now = DateTime.UtcNow;
-        var filePath = _resolver.ResolveFileAtPoint(pos.X, pos.Y);
         if (string.IsNullOrEmpty(filePath)) return null;
 
         var folder = Path.GetDirectoryName(filePath);

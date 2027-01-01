@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows;
@@ -13,6 +14,11 @@ namespace HoverView.UI;
 
 public partial class SettingsWindow : Window
 {
+    /// <summary>
+    /// True, если после сохранения нужно открыть окно настроек заново (например, из-за смены языка).
+    /// </summary>
+    public bool ReopenRequested { get; private set; }
+
     public SettingsWindow()
     {
         InitializeComponent();
@@ -77,6 +83,7 @@ public partial class SettingsWindow : Window
 
         TxtVersion.Text = s.Version;
         TxtAuthor.Text = string.Format(Localization.Get("Author"), s.Author);
+        TxtGitHub.Text = s.GitHubUrl;
     }
 
     private void TxtGitHub_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -92,13 +99,13 @@ public partial class SettingsWindow : Window
 
     private void BtnSave_Click(object sender, RoutedEventArgs e)
     {
-        if (!double.TryParse(TxtWidth.Text, out double w) || w < 100 || w > 2000)
+        if (!double.TryParse(TxtWidth.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double w) || w < 100 || w > 2000)
         {
             MessageBox.Show(Localization.Get("ErrorWidth"), Localization.Get("ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
-        if (!double.TryParse(TxtHeight.Text, out double h) || h < 100 || h > 2000)
+        if (!double.TryParse(TxtHeight.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double h) || h < 100 || h > 2000)
         {
             MessageBox.Show(Localization.Get("ErrorHeight"), Localization.Get("ErrorTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
@@ -182,28 +189,15 @@ public partial class SettingsWindow : Window
 
         Localization.SetLanguage(s.Language);
 
-        // Обновляем меню трея сразу (System.Windows.Application, чтобы не путать с WinForms)
-        if (System.Windows.Application.Current is App app)
-        {
-            app.RefreshTrayMenu();
-        }
-
         if (oldLanguage != s.Language)
         {
-            var newWindow = new SettingsWindow();
-            newWindow.Show();
-            this.Close();
+            // Язык сменился: закрываем диалог с успехом, App пересоздаст окно настроек на новом языке.
+            ReopenRequested = true;
+            DialogResult = true;
             return;
         }
 
-        Title = Localization.Get("SettingsTitle") + " " + Localization.Get("Saved");
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        timer.Tick += (s2, e2) =>
-        {
-            Title = Localization.Get("SettingsTitle");
-            timer.Stop();
-        };
-        timer.Start();
+        DialogResult = true;
     }
 
     private List<string> ParseFormats(string input)
@@ -212,6 +206,7 @@ public partial class SettingsWindow : Window
             .Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries)
             .Select(x => x.Trim().ToLowerInvariant())
             .Where(x => x.StartsWith("."))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 

@@ -104,6 +104,7 @@
     <data name="InfoDuration" xml:space="preserve"><value>Длительность:</value></data>
     <data name="InfoBitrate" xml:space="preserve"><value>Битрейт:</value></data>
     <data name="InfoLoading" xml:space="preserve"><value>загрузка...</value></data>
+    <data name="InfoErrorTitle" xml:space="preserve"><value>Ошибка предпросмотра</value></data>
     <data name="InfoFiles" xml:space="preserve"><value>Файлов:</value></data>
     <data name="InfoTextTruncated" xml:space="preserve"><value>... (файл обрезан для предпросмотра)</value></data>
     <data name="InfoTextTooLarge" xml:space="preserve"><value>Файл слишком большой для предпросмотра ({0} КБ).\nМаксимум: {1} МБ.</value></data>

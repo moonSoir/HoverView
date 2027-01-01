@@ -7,9 +7,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 using SharpCompress.Readers;
 
 namespace HoverView.UI;
@@ -36,26 +36,30 @@ public partial class PreviewWindow : Window
 
     public string? CurrentFilePath { get; private set; }
 
-    // --- Win32 для ForceTopmost ---
+    // --- Win32 ---
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 
     private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
-    private const uint SWP_NOMOVE = 0x0002;
     private const uint SWP_NOSIZE = 0x0001;
+    private const uint SWP_NOMOVE = 0x0002;
+    private const uint SWP_NOZORDER = 0x0004;
     private const uint SWP_NOACTIVATE = 0x0010;
 
     public PreviewWindow()
     {
         InitializeComponent();
+        // Создаём HWND заранее, чтобы позиционирование в физических пикселях работало с первого показа.
+        new WindowInteropHelper(this).EnsureHandle();
         PreviewVideo.MediaEnded += OnAudioMediaEnded;
         PreviewVideo.MediaFailed += OnMediaFailed;
         PreviewVideo.MediaOpened += OnMediaOpenedInfo;
+        PreviewVideo.MediaOpened += OnVideoMediaOpenedSize;
     }
 
     public void ForceTopmost()
     {
-        var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd != IntPtr.Zero)
         {
             SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -74,15 +78,20 @@ public partial class PreviewWindow : Window
         }
     }
 
-    public void ShowPreviewAtCursor(string filePath, int cursorX, int cursorY)
+    /// <summary>
+    /// Показывает предпросмотр файла. Возвращает false, если показать содержимое невозможно
+    /// (окно при этом скрывается).
+    /// </summary>
+    public bool ShowPreviewAtCursor(string filePath, int cursorX, int cursorY)
     {
         CurrentFilePath = filePath;
 
         _loadCts?.Cancel();
+        _loadCts?.Dispose();
         _loadCts = new CancellationTokenSource();
+        var token = _loadCts.Token;
 
         ClearPreviewContent();
-        Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
 
         Width = _baseWindowWidth;
         Height = _baseWindowHeight;
@@ -93,7 +102,7 @@ public partial class PreviewWindow : Window
 
         if (settings.ImageFormats.Contains(ext))
         {
-            _ = LoadImageAsync(filePath, _loadCts.Token);
+            _ = LoadImageAsync(filePath, token);
             success = true;
         }
         else if (settings.VideoFormats.Contains(ext))
@@ -101,14 +110,20 @@ public partial class PreviewWindow : Window
         else if (settings.AudioFormats.Contains(ext))
             success = TryShowAudio(filePath);
         else if (settings.TextFormats.Contains(ext))
-            success = TryShowText(filePath);
+        {
+            _ = ShowTextAsync(filePath, token);
+            success = true;
+        }
         else if (settings.ArchiveFormats.Contains(ext))
-            success = TryShowArchive(filePath);
+        {
+            _ = ShowArchiveAsync(filePath, token);
+            success = true;
+        }
 
         if (!success)
         {
             HidePreview();
-            return;
+            return false;
         }
 
         CalculatePosition(cursorX, cursorY);
@@ -118,87 +133,125 @@ public partial class PreviewWindow : Window
         Topmost = true;
 
         ForceTopmost();
+        return true;
     }
 
     private void ClearPreviewContent()
     {
+        _isAudioPlaying = false;
+        _currentVideoPath = "";
+        _currentAudioPath = "";
+
         PreviewVideo.Stop();
         PreviewVideo.Close();
         PreviewVideo.Source = null;
         PreviewVideo.Visibility = Visibility.Collapsed;
-        
+
         PreviewImage.Source = null;
         PreviewImage.Tag = null;
         PreviewImage.Visibility = Visibility.Collapsed;
-        
+
         AudioPanel.Visibility = Visibility.Collapsed;
         AudioFileName.Text = string.Empty;
         AudioStatus.Text = string.Empty;
-        
+
         TextScroll.Visibility = Visibility.Collapsed;
         PreviewText.Text = string.Empty;
-        
+
         ArchiveTree.Items.Clear();
         ArchiveTree.Visibility = Visibility.Collapsed;
-        
+
         FileInfoText.Text = string.Empty;
-        
+    }
+
+    /// <summary>
+    /// Показывает сообщение об ошибке прямо в окне предпросмотра.
+    /// Должен вызываться из UI-потока.
+    /// </summary>
+    private void ShowError(string category, string? details)
+    {
+        PreviewImage.Source = null;
+        PreviewImage.Tag = null;
+        PreviewImage.Visibility = Visibility.Collapsed;
+
+        try
+        {
+            PreviewVideo.Stop();
+            PreviewVideo.Close();
+        }
+        catch { }
+        PreviewVideo.Source = null;
+        PreviewVideo.Visibility = Visibility.Collapsed;
+
+        AudioPanel.Visibility = Visibility.Collapsed;
+        ArchiveTree.Items.Clear();
+        ArchiveTree.Visibility = Visibility.Collapsed;
+
         _isAudioPlaying = false;
         _currentVideoPath = "";
         _currentAudioPath = "";
+
+        var title = Localization.Get("InfoErrorTitle");
+        var msg = string.IsNullOrWhiteSpace(details)
+            ? $"{title}: {category}"
+            : $"{title}: {category}\n{details}";
+
+        PreviewText.Text = msg;
+        TextScroll.Visibility = Visibility.Visible;
+        FileInfoText.Text = $"{title}: {category}";
+    }
+
+    private void ShowErrorDeferred(string category, string? details, CancellationToken token)
+    {
+        if (token.IsCancellationRequested) return;
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            if (token.IsCancellationRequested) return;
+            ShowError(category, details);
+        });
     }
 
     // --- Асинхронная загрузка изображений ---
+    private static string BuildImageCacheKey(string path, DpiScale dpi)
+    {
+        var s = SettingsManager.Current;
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{path}|{s.WindowWidth}x{s.WindowHeight}|{dpi.ScaleX:0.###}x{dpi.ScaleY:0.###}|{s.AutoSizeToContent}|{s.UseMinimalFrame}");
+    }
+
     private async Task LoadImageAsync(string path, CancellationToken token)
     {
         try
         {
+            var dpi = GetCurrentDpi();
+            var cacheKey = BuildImageCacheKey(path, dpi);
+
             BitmapImage? bmp = null;
             int origWidth = 0, origHeight = 0;
 
-            if (_imageCache.TryGetValue(path, out var cachedBmp))
+            if (_imageCache.TryGetValue(cacheKey, out var cachedBmp))
             {
                 bmp = cachedBmp;
-                _cacheLru.Remove(path);
-                _cacheLru.AddLast(path);
+                _cacheLru.Remove(cacheKey);
+                _cacheLru.AddLast(cacheKey);
                 GetOriginalDimensions(path, out origWidth, out origHeight);
             }
             else
             {
-                var dpi = GetCurrentDpi();
-
                 var result = await Task.Run<(BitmapImage? Image, int OrigWidth, int OrigHeight)>(() =>
                 {
                     if (token.IsCancellationRequested) return (null, 0, 0);
 
-                    int decodeWidth = 0;
-                    int decodeHeight = 0;
-
-                    if (SettingsManager.Current.AutoSizeToContent || SettingsManager.Current.UseMinimalFrame)
-                    {
-                        double maxDpiW = _baseWindowWidth * dpi.ScaleX;
-                        double maxDpiH = _baseWindowHeight * dpi.ScaleY;
-                        decodeWidth = (int)Math.Min(maxDpiW, 4000);
-                        decodeHeight = (int)Math.Min(maxDpiH, 4000);
-                    }
-                    else
-                    {
-                        double targetW = _baseWindowWidth;
-                        double targetH = _baseWindowHeight;
-                        decodeWidth = (int)(targetW * dpi.ScaleX);
-                        decodeHeight = (int)(targetH * dpi.ScaleY);
-                    }
-
-                    if (decodeWidth <= 0) decodeWidth = 1000;
-                    if (decodeHeight <= 0) decodeHeight = 1000;
-
                     GetOriginalDimensions(path, out int ow, out int oh);
+
+                    ComputeDecodeSize(ow, oh, dpi, out int decodeWidth, out int decodeHeight);
 
                     var image = new BitmapImage();
                     image.BeginInit();
                     image.CacheOption = BitmapCacheOption.OnLoad;
                     image.UriSource = new Uri(path, UriKind.Absolute);
-                    image.DecodePixelWidth = decodeWidth;
+                    if (decodeWidth > 0) image.DecodePixelWidth = decodeWidth;
+                    if (decodeHeight > 0) image.DecodePixelHeight = decodeHeight;
                     image.EndInit();
                     image.Freeze();
 
@@ -211,7 +264,7 @@ public partial class PreviewWindow : Window
                 origWidth = result.OrigWidth;
                 origHeight = result.OrigHeight;
 
-                AddToCache(path, bmp);
+                AddToCache(cacheKey, bmp);
             }
 
             if (token.IsCancellationRequested) return;
@@ -219,6 +272,11 @@ public partial class PreviewWindow : Window
             await Dispatcher.InvokeAsync(() =>
             {
                 if (token.IsCancellationRequested) return;
+
+                PreviewVideo.Visibility = Visibility.Collapsed;
+                AudioPanel.Visibility = Visibility.Collapsed;
+                TextScroll.Visibility = Visibility.Collapsed;
+                ArchiveTree.Visibility = Visibility.Collapsed;
 
                 PreviewImage.Tag = bmp;
                 PreviewImage.Visibility = Visibility.Visible;
@@ -237,7 +295,30 @@ public partial class PreviewWindow : Window
             });
         }
         catch (OperationCanceledException) { }
-        catch { }
+        catch (Exception ex)
+        {
+            ShowErrorDeferred(Localization.Get("InfoImage"), ex.Message, token);
+        }
+    }
+
+    private void ComputeDecodeSize(int origWidth, int origHeight, DpiScale dpi, out int decodeWidth, out int decodeHeight)
+    {
+        double maxDpiW = _baseWindowWidth * dpi.ScaleX;
+        double maxDpiH = _baseWindowHeight * dpi.ScaleY;
+        int maxW = (int)Math.Clamp(maxDpiW, 1, 4000);
+        int maxH = (int)Math.Clamp(maxDpiH, 1, 4000);
+
+        if (origWidth > 0 && origHeight > 0)
+        {
+            double scale = Math.Min(1.0, Math.Min(maxW / (double)origWidth, maxH / (double)origHeight));
+            decodeWidth = Math.Max(1, (int)Math.Round(origWidth * scale));
+            decodeHeight = Math.Max(1, (int)Math.Round(origHeight * scale));
+        }
+        else
+        {
+            decodeWidth = maxW;
+            decodeHeight = 0; // высота подстроится пропорционально
+        }
     }
 
     private struct DpiScale { public double ScaleX; public double ScaleY; }
@@ -266,13 +347,16 @@ public partial class PreviewWindow : Window
     }
 
     // --- Кэш с двумя ограничениями ---
-    private static void AddToCache(string path, BitmapImage bmp)
+    private static void AddToCache(string key, BitmapImage bmp)
     {
-        if (_imageCache.ContainsKey(path))
+        if (_imageCache.ContainsKey(key))
         {
-            _imageCache[path] = bmp;
-            _cacheLru.Remove(path);
-            _cacheLru.AddLast(path);
+            var oldBmp = _imageCache[key];
+            _currentCacheBytes -= (long)oldBmp.PixelWidth * oldBmp.PixelHeight * 4;
+            _imageCache[key] = bmp;
+            _cacheLru.Remove(key);
+            _cacheLru.AddLast(key);
+            _currentCacheBytes += (long)bmp.PixelWidth * bmp.PixelHeight * 4;
             return;
         }
 
@@ -284,9 +368,9 @@ public partial class PreviewWindow : Window
             var oldest = _cacheLru.First?.Value;
             if (oldest == null) break;
 
-            if (_imageCache.TryGetValue(oldest, out var oldBmp))
+            if (_imageCache.TryGetValue(oldest, out var oldBmp2))
             {
-                long oldSize = (long)oldBmp.PixelWidth * oldBmp.PixelHeight * 4;
+                long oldSize = (long)oldBmp2.PixelWidth * oldBmp2.PixelHeight * 4;
                 _currentCacheBytes -= oldSize;
             }
 
@@ -294,8 +378,8 @@ public partial class PreviewWindow : Window
             _cacheLru.RemoveFirst();
         }
 
-        _imageCache[path] = bmp;
-        _cacheLru.AddLast(path);
+        _imageCache[key] = bmp;
+        _cacheLru.AddLast(key);
         _currentCacheBytes += imageSize;
     }
 
@@ -313,18 +397,18 @@ public partial class PreviewWindow : Window
             FileInfoText.Text = $"{Localization.Get("InfoVideo")} {Localization.Get("InfoLoading")} | {Localization.Get("InfoWeight")} {FormatFileSize(fi.Length)}";
             
             PreviewVideo.Play();
-
-            if (SettingsManager.Current.AutoSizeToContent || SettingsManager.Current.UseMinimalFrame)
-                PreviewVideo.MediaOpened += OnVideoMediaOpenedSize;
-
             return true;
         }
-        catch { return false; }
+        catch (Exception ex)
+        {
+            ShowError(Localization.Get("InfoVideo"), ex.Message);
+            return true;
+        }
     }
 
     private void OnVideoMediaOpenedSize(object? sender, RoutedEventArgs e)
     {
-        PreviewVideo.MediaOpened -= OnVideoMediaOpenedSize;
+        if (PreviewVideo.Visibility != Visibility.Visible || string.IsNullOrEmpty(_currentVideoPath)) return;
 
         if (PreviewVideo.NaturalVideoWidth > 0 && PreviewVideo.NaturalVideoHeight > 0)
         {
@@ -359,11 +443,15 @@ public partial class PreviewWindow : Window
             UpdateAudioButton();
             return true;
         }
-        catch { return false; }
+        catch (Exception ex)
+        {
+            ShowError(Localization.Get("InfoAudio"), ex.Message);
+            return true;
+        }
     }
 
     // --- Текст ---
-    private bool TryShowText(string path)
+    private async Task ShowTextAsync(string path, CancellationToken token)
     {
         try
         {
@@ -375,33 +463,72 @@ public partial class PreviewWindow : Window
                 PreviewText.Text = string.Format(Localization.Get("InfoTextTooLarge"), fi.Length / 1024, 1);
                 TextScroll.Visibility = Visibility.Visible;
                 FileInfoText.Text = $"{Localization.Get("InfoText")} {FormatFileSize(fi.Length)}";
-                return true;
+                return;
             }
 
             int maxLines = SettingsManager.Current.MaxTextLines;
-            using var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-            var sb = new StringBuilder();
-            int lineCount = 0;
+            string truncatedNotice = Localization.Get("InfoTextTruncated");
 
-            while (!reader.EndOfStream && (maxLines == 0 || lineCount < maxLines))
+            string content = await Task.Run(() =>
             {
-                sb.AppendLine(reader.ReadLine());
-                lineCount++;
-            }
+                using var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                var sb = new StringBuilder();
+                int lineCount = 0;
 
-            if (maxLines > 0 && lineCount >= maxLines)
-                sb.AppendLine("\n" + Localization.Get("InfoTextTruncated"));
+                while (!reader.EndOfStream && (maxLines == 0 || lineCount < maxLines) && !token.IsCancellationRequested)
+                {
+                    sb.AppendLine(reader.ReadLine());
+                    lineCount++;
+                }
 
-            PreviewText.Text = sb.ToString();
-            TextScroll.Visibility = Visibility.Visible;
-            FileInfoText.Text = $"{Localization.Get("InfoText")} {FormatFileSize(fi.Length)}";
-            return true;
+                if (maxLines > 0 && lineCount >= maxLines)
+                    sb.AppendLine("\n" + truncatedNotice);
+
+                return sb.ToString();
+            }, token);
+
+            if (token.IsCancellationRequested) return;
+
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (token.IsCancellationRequested) return;
+
+                PreviewImage.Visibility = Visibility.Collapsed;
+                PreviewVideo.Visibility = Visibility.Collapsed;
+                AudioPanel.Visibility = Visibility.Collapsed;
+                ArchiveTree.Visibility = Visibility.Collapsed;
+
+                PreviewText.Text = content;
+                TextScroll.Visibility = Visibility.Visible;
+                FileInfoText.Text = $"{Localization.Get("InfoText")} {FormatFileSize(fi.Length)}";
+            });
         }
-        catch { return false; }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            ShowErrorDeferred(Localization.Get("InfoText"), ex.Message, token);
+        }
     }
 
     // --- Архив (дерево) ---
-    private bool TryShowArchive(string path)
+    private sealed class ArchiveNode
+    {
+        public string Name = "";
+        public long Size;
+        public bool IsDirectory;
+        public bool IsRoot;
+        public int TruncatedAfter; // > 0 — служебный узел "... показаны первые N записей"
+        public List<ArchiveNode> Children = new();
+    }
+
+    private sealed class ArchiveBuildResult
+    {
+        public ArchiveNode Root = null!;
+        public int FileCount;
+        public long ArchiveSize;
+    }
+
+    private async Task ShowArchiveAsync(string path, CancellationToken token)
     {
         try
         {
@@ -411,75 +538,147 @@ public partial class PreviewWindow : Window
             ArchiveTree.Visibility = Visibility.Visible;
             TextScroll.Visibility = Visibility.Collapsed;
             PreviewText.Text = string.Empty;
+            FileInfoText.Text = $"{Localization.Get("InfoArchive")} {Localization.Get("InfoLoading")} | {Localization.Get("InfoWeight")} {FormatFileSize(fi.Length)}";
 
             int maxEntries = SettingsManager.Current.MaxArchiveEntries;
-            int count = 0;
+            string archiveName = Path.GetFileName(path);
+            long archiveLength = fi.Length;
 
-            var rootNode = new TreeViewItem
-            {
-                Header = $"{Path.GetFileName(path)} ({FormatFileSize(fi.Length)})",
-                IsExpanded = SettingsManager.Current.ExpandArchiveTree
-            };
-            ArchiveTree.Items.Add(rootNode);
+            var result = await Task.Run(() => BuildArchiveTree(path, archiveName, archiveLength, maxEntries, token), token);
 
-            var nodeMap = new Dictionary<string, TreeViewItem>(StringComparer.OrdinalIgnoreCase)
-            {
-                { "", rootNode }
-            };
+            if (token.IsCancellationRequested) return;
 
-            using (var stream = File.OpenRead(path))
-            using (var reader = ReaderFactory.OpenReader(stream))
+            await Dispatcher.InvokeAsync(() =>
             {
-                while (reader.MoveToNextEntry())
+                if (token.IsCancellationRequested) return;
+
+                PreviewImage.Visibility = Visibility.Collapsed;
+                PreviewVideo.Visibility = Visibility.Collapsed;
+                AudioPanel.Visibility = Visibility.Collapsed;
+
+                ArchiveTree.Items.Clear();
+
+                bool expand = SettingsManager.Current.ExpandArchiveTree;
+                var rootItem = new TreeViewItem
                 {
-                    if (maxEntries > 0 && count >= maxEntries)
-                    {
-                        rootNode.Items.Add(new TreeViewItem { Header = string.Format(Localization.Get("InfoArchiveTruncated"), maxEntries) });
-                        break;
-                    }
+                    Header = $"{result.Root.Name} ({FormatFileSize(result.Root.Size)})",
+                    IsExpanded = expand
+                };
+                BuildArchiveItems(result.Root.Children, rootItem, expand);
+                ArchiveTree.Items.Add(rootItem);
 
-                    var entry = reader.Entry;
-                    var fullKey = entry.Key.Replace('\\', '/').Trim('/');
-                    if (string.IsNullOrEmpty(fullKey)) continue;
-
-                    var parts = fullKey.Split('/');
-                    string currentPath = "";
-                    TreeViewItem parentNode = rootNode;
-
-                    for (int i = 0; i < parts.Length; i++)
-                    {
-                        var part = parts[i];
-                        if (string.IsNullOrEmpty(part)) continue;
-
-                        var isLast = (i == parts.Length - 1);
-                        var nodeKey = string.IsNullOrEmpty(currentPath) ? part : $"{currentPath}/{part}";
-
-                        if (!nodeMap.TryGetValue(nodeKey, out var node))
-                        {
-                            node = new TreeViewItem();
-                            if (isLast && !entry.IsDirectory)
-                                node.Header = $"{part} ({FormatFileSize(entry.Size)})";
-                            else
-                            {
-                                node.Header = $"[{part}]";
-                                node.IsExpanded = SettingsManager.Current.ExpandArchiveTree;
-                            }
-                            parentNode.Items.Add(node);
-                            nodeMap[nodeKey] = node;
-                        }
-
-                        parentNode = node;
-                        currentPath = nodeKey;
-                    }
-
-                    count++;
-                }
-            }
-
-            FileInfoText.Text = $"{Localization.Get("InfoArchive")} {FormatFileSize(fi.Length)} | {Localization.Get("InfoFiles")} {count}";
-            return true;
+                ArchiveTree.Visibility = Visibility.Visible;
+                FileInfoText.Text = $"{Localization.Get("InfoArchive")} {FormatFileSize(result.ArchiveSize)} | {Localization.Get("InfoFiles")} {result.FileCount}";
+            });
         }
-        catch { return false; }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            ShowErrorDeferred(Localization.Get("InfoArchive"), ex.Message, token);
+        }
+    }
+
+    private static void BuildArchiveItems(List<ArchiveNode> nodes, TreeViewItem parent, bool expand)
+    {
+        foreach (var node in nodes)
+        {
+            TreeViewItem item;
+            if (node.TruncatedAfter > 0)
+            {
+                item = new TreeViewItem { Header = string.Format(Localization.Get("InfoArchiveTruncated"), node.TruncatedAfter) };
+            }
+            else if (node.IsDirectory)
+            {
+                item = new TreeViewItem { Header = $"[{node.Name}]", IsExpanded = expand };
+                BuildArchiveItems(node.Children, item, expand);
+            }
+            else
+            {
+                item = new TreeViewItem { Header = $"{node.Name} ({FormatFileSize(node.Size)})" };
+            }
+            parent.Items.Add(item);
+        }
+    }
+
+    private static ArchiveBuildResult BuildArchiveTree(string path, string archiveName, long archiveLength, int maxEntries, CancellationToken token)
+    {
+        var root = new ArchiveNode
+        {
+            IsRoot = true,
+            IsDirectory = true,
+            Name = archiveName,
+            Size = archiveLength
+        };
+
+        var nodeMap = new Dictionary<string, ArchiveNode>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "", root }
+        };
+
+        int count = 0;
+        int fileCount = 0;
+
+        using (var stream = File.OpenRead(path))
+        using (var reader = ReaderFactory.OpenReader(stream))
+        {
+            while (reader.MoveToNextEntry())
+            {
+                token.ThrowIfCancellationRequested();
+
+                if (maxEntries > 0 && count >= maxEntries)
+                {
+                    root.Children.Add(new ArchiveNode { TruncatedAfter = maxEntries });
+                    break;
+                }
+
+                var entry = reader.Entry;
+                var rawKey = entry.Key ?? string.Empty;
+                var fullKey = rawKey.Replace('\\', '/').Trim('/');
+                if (string.IsNullOrEmpty(fullKey)) continue;
+
+                var parts = fullKey.Split('/');
+                string currentPath = "";
+                ArchiveNode parentNode = root;
+
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    var part = parts[i];
+                    if (string.IsNullOrEmpty(part)) continue;
+
+                    var isLast = (i == parts.Length - 1);
+                    var nodeKey = string.IsNullOrEmpty(currentPath) ? part : $"{currentPath}/{part}";
+
+                    if (!nodeMap.TryGetValue(nodeKey, out var node))
+                    {
+                        node = new ArchiveNode { Name = part };
+                        if (isLast && !entry.IsDirectory)
+                        {
+                            node.IsDirectory = false;
+                            node.Size = entry.Size;
+                        }
+                        else
+                        {
+                            node.IsDirectory = true;
+                        }
+                        parentNode.Children.Add(node);
+                        nodeMap[nodeKey] = node;
+                    }
+
+                    parentNode = node;
+                    currentPath = nodeKey;
+                }
+
+                count++;
+                if (!entry.IsDirectory) fileCount++;
+            }
+        }
+
+        return new ArchiveBuildResult
+        {
+            Root = root,
+            FileCount = fileCount,
+            ArchiveSize = archiveLength
+        };
     }
 
     // --- Обработка открытия медиа для обновления информации ---
@@ -499,9 +698,13 @@ public partial class PreviewWindow : Window
         {
             try
             {
+                if (!PreviewVideo.NaturalDuration.HasTimeSpan) return;
+                var durationTs = PreviewVideo.NaturalDuration.TimeSpan;
                 var fi = new FileInfo(_currentAudioPath);
-                string duration = FormatDuration(PreviewVideo.NaturalDuration.TimeSpan);
-                double bitrate = (fi.Length * 8.0) / PreviewVideo.NaturalDuration.TimeSpan.TotalSeconds / 1000.0;
+                string duration = FormatDuration(durationTs);
+                double bitrate = durationTs.TotalSeconds > 0
+                    ? (fi.Length * 8.0) / durationTs.TotalSeconds / 1000.0
+                    : 0;
                 FileInfoText.Text = $"{Localization.Get("InfoAudio")} {bitrate:0} {Localization.Get("InfoBitrate")} | {Localization.Get("InfoWeight")} {FormatFileSize(fi.Length)} | {Localization.Get("InfoDuration")} {duration}";
             }
             catch { }
@@ -511,6 +714,7 @@ public partial class PreviewWindow : Window
     // --- Вспомогательные методы ---
     private static string FormatFileSize(long bytes)
     {
+        if (bytes < 0) bytes = 0;
         string[] suffixes = 
         { 
             Localization.Get("SizeByte"), 
@@ -576,8 +780,14 @@ public partial class PreviewWindow : Window
 
     private void OnMediaFailed(object? sender, ExceptionRoutedEventArgs e)
     {
-        AudioPanel.Visibility = Visibility.Collapsed;
+        if (PreviewVideo.Source == null) return;
         _isAudioPlaying = false;
+
+        string? details = e.ErrorException?.Message;
+        if (PreviewVideo.Visibility == Visibility.Visible && !string.IsNullOrEmpty(_currentVideoPath))
+            ShowError(Localization.Get("InfoVideo"), details);
+        else if (AudioPanel.Visibility == Visibility.Visible && !string.IsNullOrEmpty(_currentAudioPath))
+            ShowError(Localization.Get("InfoAudio"), details);
     }
 
     private void BtnAudioPlayPause_Click(object sender, RoutedEventArgs e)
@@ -602,35 +812,51 @@ public partial class PreviewWindow : Window
         BtnAudioPlayPause.Content = _isAudioPlaying ? "⏸" : "▶";
         AudioStatus.Text = _isAudioPlaying ? Localization.Get("AudioPlaying") : Localization.Get("AudioPaused");
     }
+
+    /// <summary>
+    /// Позиционирует окно в физических пикселях экрана (корректно при PerMonitorV2 DPI).
+    /// </summary>
     private void CalculatePosition(int physicalX, int physicalY)
     {
         var monitorDpi = GetDpiForPoint(physicalX, physicalY);
-        double cursorDpiX = physicalX / monitorDpi.ScaleX;
-        double cursorDpiY = physicalY / monitorDpi.ScaleY;
 
         var screen = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(physicalX, physicalY));
         var workArea = screen.WorkingArea;
 
-        double areaLeft = workArea.Left / monitorDpi.ScaleX;
-        double areaTop = workArea.Top / monitorDpi.ScaleY;
-        double areaRight = workArea.Right / monitorDpi.ScaleX;
-        double areaBottom = workArea.Bottom / monitorDpi.ScaleY;
+        double windowPixelWidth = Width * monitorDpi.ScaleX;
+        double windowPixelHeight = Height * monitorDpi.ScaleY;
 
-        const double offset = 20;
-        double targetLeft = cursorDpiX + offset;
-        double targetTop = cursorDpiY + offset;
+        const double offsetDip = 20;
+        double offsetX = offsetDip * monitorDpi.ScaleX;
+        double offsetY = offsetDip * monitorDpi.ScaleY;
 
-        if (targetLeft + Width > areaRight) targetLeft = cursorDpiX - Width - offset;
-        if (targetTop + Height > areaBottom) targetTop = cursorDpiY - Height - offset;
-        if (targetLeft < areaLeft) targetLeft = areaLeft;
-        if (targetTop < areaTop) targetTop = areaTop;
+        double targetLeft = physicalX + offsetX;
+        double targetTop = physicalY + offsetY;
 
-        Left = targetLeft;
-        Top = targetTop;
+        if (targetLeft + windowPixelWidth > workArea.Right) targetLeft = physicalX - windowPixelWidth - offsetX;
+        if (targetTop + windowPixelHeight > workArea.Bottom) targetTop = physicalY - windowPixelHeight - offsetY;
+
+        if (targetLeft < workArea.Left) targetLeft = workArea.Left;
+        if (targetTop < workArea.Top) targetTop = workArea.Top;
+        if (targetLeft + windowPixelWidth > workArea.Right) targetLeft = Math.Max(workArea.Left, workArea.Right - windowPixelWidth);
+        if (targetTop + windowPixelHeight > workArea.Bottom) targetTop = Math.Max(workArea.Top, workArea.Bottom - windowPixelHeight);
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != IntPtr.Zero)
+        {
+            SetWindowPos(hwnd, IntPtr.Zero, (int)Math.Round(targetLeft), (int)Math.Round(targetTop), 0, 0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        else
+        {
+            Left = targetLeft / monitorDpi.ScaleX;
+            Top = targetTop / monitorDpi.ScaleY;
+        }
     }
 
     public void HidePreview()
     {
+        _loadCts?.Cancel();
         CurrentFilePath = null;
         ClearPreviewContent();
         Visibility = Visibility.Collapsed;

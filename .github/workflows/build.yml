@@ -1,0 +1,38 @@
+name: Build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore
+        run: dotnet restore HoverView.csproj
+
+      - name: Build
+        run: dotnet build HoverView.csproj -c Release --no-restore -warnaserror
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HoverView-release
+          path: |
+            bin/Release/net8.0-windows/HoverView.exe
+            bin/Release/net8.0-windows/HoverView.dll
+            bin/Release/net8.0-windows/HoverView.deps.json
+            bin/Release/net8.0-windows/HoverView.runtimeconfig.json
+          if-no-files-found: error

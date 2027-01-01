@@ -3,11 +3,13 @@
 // Modifications Copyright (c) 2026 zes / moonSoir.
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Automation;
 
@@ -15,8 +17,90 @@ using System.Windows.Automation;
 
 namespace HoverView.Core.FileResolver;
 
-public sealed class ExplorerFileResolver
+public sealed class ExplorerFileResolver : IDisposable
 {
+    // --- Выделенный STA-поток для UIA/COM ---
+    // Все вызовы ResolveFileAtPoint выполняются последовательно на одном потоке,
+    // поэтому кэш и COM-объекты не требуют дополнительной синхронизации.
+    private readonly BlockingCollection<ResolveRequest> _queue = new();
+    private readonly Thread _worker;
+    private bool _disposed;
+
+    private sealed class ResolveRequest
+    {
+        public int X;
+        public int Y;
+        public CancellationToken Token;
+        public TaskCompletionSource<string?> Tcs = null!;
+    }
+
+    public ExplorerFileResolver()
+    {
+        _worker = new Thread(WorkerLoop)
+        {
+            IsBackground = true,
+            Name = "HoverView.FileResolver"
+        };
+        _worker.SetApartmentState(ApartmentState.STA);
+        _worker.Start();
+    }
+
+    private void WorkerLoop()
+    {
+        try
+        {
+            foreach (var req in _queue.GetConsumingEnumerable())
+            {
+                if (req.Token.IsCancellationRequested)
+                {
+                    req.Tcs.TrySetCanceled(req.Token);
+                    continue;
+                }
+
+                string? result = null;
+                try
+                {
+                    result = ResolveFileAtPoint(req.X, req.Y);
+                }
+                catch (Exception ex)
+                {
+                    Log($"Worker resolve exception: {ex.GetType().Name}: {ex.Message}");
+                }
+                req.Tcs.TrySetResult(result);
+            }
+        }
+        catch (ObjectDisposedException) { }
+    }
+
+    /// <summary>
+    /// Асинхронно определяет файл под точкой. Выполняется на выделенном STA-потоке.
+    /// </summary>
+    public Task<string?> ResolveFileAtPointAsync(int screenX, int screenY, CancellationToken ct = default)
+    {
+        if (ct.IsCancellationRequested) return Task.FromResult<string?>(null);
+        if (_disposed) return Task.FromResult<string?>(null);
+
+        var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var req = new ResolveRequest { X = screenX, Y = screenY, Token = ct, Tcs = tcs };
+        try
+        {
+            _queue.Add(req, ct);
+        }
+        catch (Exception)
+        {
+            tcs.TrySetResult(null);
+        }
+        return tcs.Task;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        try { _queue.CompleteAdding(); } catch { }
+        _queue.Dispose();
+    }
+
     private IntPtr _cachedTabHandle;
     private string? _cachedFolderPath;
     private DateTime _cachedAt;
@@ -24,6 +108,7 @@ public sealed class ExplorerFileResolver
 
     // Кэш проверки папок на наличие поддерживаемых файлов
     private static readonly Dictionary<string, (bool HasSupported, DateTime Timestamp)> _folderCache = new();
+    private static readonly HashSet<string> _pendingFolders = new();
     private static readonly object _folderCacheLock = new();
     private static readonly TimeSpan FolderCacheTtl = TimeSpan.FromSeconds(10);
 
@@ -81,7 +166,7 @@ public sealed class ExplorerFileResolver
 
     // --- Основная логика ---
 
-    public string? ResolveFileAtPoint(int screenX, int screenY)
+    private string? ResolveFileAtPoint(int screenX, int screenY)
     {
         Log($"=== ResolveFileAtPoint({screenX}, {screenY}) ===");
         try
@@ -148,6 +233,11 @@ public sealed class ExplorerFileResolver
             {
                 return cached.HasSupported;
             }
+
+            // Проверка этой папки уже идёт в фоне — не плодим задачи.
+            if (_pendingFolders.Contains(folderPath))
+                return null;
+            _pendingFolders.Add(folderPath);
         }
 
         // Запускаем проверку в фоне
@@ -172,6 +262,7 @@ public sealed class ExplorerFileResolver
             lock (_folderCacheLock)
             {
                 _folderCache[folderPath] = (hasSupported, DateTime.UtcNow);
+                _pendingFolders.Remove(folderPath);
             }
         });
 

@@ -44,7 +44,7 @@ public class AppSettings
 
     public List<string> ImageFormats { get; set; } = new() 
     { 
-        ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp" 
+        ".jpg", ".jpeg", ".png", ".bmp", ".gif" 
     };
     public List<string> VideoFormats { get; set; } = new() 
     { 
@@ -68,7 +68,7 @@ public class AppSettings
     public int AudioVolume { get; set; } = 50;
 
     public string Author { get; set; } = "zes";
-    public string GitHubUrl { get; set; } = "https://github.com/moonsoir/HoverView";
+    public string GitHubUrl { get; set; } = "https://github.com/moonSoir/HoverView";
     
     private string _version = "1.1.0";
     public string Version 
@@ -101,14 +101,60 @@ public static class SettingsManager
             if (File.Exists(SettingsPath))
             {
                 var json = File.ReadAllText(SettingsPath);
-                Current = JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+                Current = Normalize(JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings());
             }
         }
         catch
         {
             Current = new AppSettings();
-            Localization.SetLanguage(Current.Language);
         }
+    }
+
+    /// <summary>
+    /// Приводит загруженные настройки в корректное состояние:
+    /// null-списки заменяются значениями по умолчанию, значения ограничиваются допустимыми диапазонами.
+    /// </summary>
+    private static AppSettings Normalize(AppSettings s)
+    {
+        var defaults = new AppSettings();
+
+        s.ImageFormats = NormalizeList(s.ImageFormats, defaults.ImageFormats);
+        s.VideoFormats = NormalizeList(s.VideoFormats, defaults.VideoFormats);
+        s.AudioFormats = NormalizeList(s.AudioFormats, defaults.AudioFormats);
+        s.TextFormats = NormalizeList(s.TextFormats, defaults.TextFormats);
+        s.ArchiveFormats = NormalizeList(s.ArchiveFormats, defaults.ArchiveFormats);
+
+        if (string.IsNullOrWhiteSpace(s.Language)) s.Language = defaults.Language;
+        if (string.IsNullOrWhiteSpace(s.Author)) s.Author = defaults.Author;
+        if (string.IsNullOrWhiteSpace(s.GitHubUrl)) s.GitHubUrl = defaults.GitHubUrl;
+
+        if (double.IsNaN(s.WindowWidth) || s.WindowWidth < 100 || s.WindowWidth > 2000) s.WindowWidth = defaults.WindowWidth;
+        if (double.IsNaN(s.WindowHeight) || s.WindowHeight < 100 || s.WindowHeight > 2000) s.WindowHeight = defaults.WindowHeight;
+        if (s.HoverDelayMs < 0 || s.HoverDelayMs > 5000) s.HoverDelayMs = defaults.HoverDelayMs;
+        if (s.HideDelayMs < 0 || s.HideDelayMs > 5000) s.HideDelayMs = defaults.HideDelayMs;
+        if (s.MaxFileSizeMb < 0) s.MaxFileSizeMb = defaults.MaxFileSizeMb;
+        if (s.MaxArchiveEntries < 0) s.MaxArchiveEntries = defaults.MaxArchiveEntries;
+        if (s.MaxTextLines < 0) s.MaxTextLines = defaults.MaxTextLines;
+        if (s.MaxCacheSize < 1) s.MaxCacheSize = defaults.MaxCacheSize;
+        if (s.MaxCacheSizeMb < 1) s.MaxCacheSizeMb = defaults.MaxCacheSizeMb;
+        if (s.AudioVolume < 0 || s.AudioVolume > 100) s.AudioVolume = defaults.AudioVolume;
+        if (!Enum.IsDefined(typeof(FullScreenCheckMode), s.FullScreenMode)) s.FullScreenMode = defaults.FullScreenMode;
+
+        return s;
+    }
+
+    private static List<string> NormalizeList(List<string>? list, List<string> fallback)
+    {
+        if (list == null) return new List<string>(fallback);
+        var result = new List<string>();
+        foreach (var item in list)
+        {
+            if (string.IsNullOrWhiteSpace(item)) continue;
+            var ext = item.Trim().ToLowerInvariant();
+            if (!ext.StartsWith(".")) ext = "." + ext;
+            if (!result.Contains(ext)) result.Add(ext);
+        }
+        return result;
     }
 
     public static void Save()

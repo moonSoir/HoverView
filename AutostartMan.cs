@@ -9,7 +9,7 @@ public static class AutoStartManager
     private const string RunKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
     private const string AppName = "HoverView";
 
-    public static void Apply(bool enable)
+    public static void Apply(bool enable, bool silent = false)
     {
         try
         {
@@ -30,6 +30,7 @@ public static class AutoStartManager
         }
         catch (Exception ex)
         {
+            if (silent) return;
             System.Windows.MessageBox.Show(
                 string.Format(Localization.Get("ErrorAutoStartMessage"), ex.Message),
                 Localization.Get("ErrorAutoStartTitle"),

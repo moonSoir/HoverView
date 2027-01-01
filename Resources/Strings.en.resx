@@ -104,6 +104,7 @@
     <data name="InfoDuration" xml:space="preserve"><value>Duration:</value></data>
     <data name="InfoBitrate" xml:space="preserve"><value>Bitrate:</value></data>
     <data name="InfoLoading" xml:space="preserve"><value>loading...</value></data>
+    <data name="InfoErrorTitle" xml:space="preserve"><value>Preview error</value></data>
     <data name="InfoFiles" xml:space="preserve"><value>Files:</value></data>
     <data name="InfoTextTruncated" xml:space="preserve"><value>... (file truncated for preview)</value></data>
     <data name="InfoTextTooLarge" xml:space="preserve"><value>File too large for preview ({0} KB).\nMaximum: {1} MB.</value></data>

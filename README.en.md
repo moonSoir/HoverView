@@ -13,7 +13,7 @@
 
 ## ✨ Features
 
-- **Images**: JPG, PNG, BMP, GIF (with animation support), WebP.
+- **Images**: JPG, PNG, BMP, GIF (with animation support).
 - **Video**: MP4, AVI, MKV, MOV, WMV (played without sound).
 - **Audio**: MP3, WAV, FLAC, AAC, OGG, M4A (with volume control and bitrate display).
 - **Text & Code**: TXT, LOG, JSON, XML, CSV, MD, INI, CONFIG, and source code (`.cs`, `.cpp`, `.py`, `.js`, `.html`, `.css`, etc.).

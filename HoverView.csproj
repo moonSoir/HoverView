@@ -10,6 +10,9 @@
     
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- DPI-awareness задаётся в app.manifest (PerMonitorV2); предупреждение WinForms-анализатора неактуально для WPF-приложения -->
+    <NoWarn>$(NoWarn);WFAC010</NoWarn>
 
     <Company>zes / moonSoir</Company>
     <Product>HoverView</Product>
